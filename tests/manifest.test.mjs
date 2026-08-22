@@ -19,6 +19,8 @@ test('adds only the additive shell overlay surface', () => {
   assert.match(client, /ctx\.slots\.inject\('shell\.overlay'/)
   assert.doesNotMatch(client, /sidebar\.workspaces/)
   assert.doesNotMatch(client, /name: 'conversation'/)
+  assert.match(client, /closest\('\[data-shell-overlay\]'\)/)
+  assert.match(client, /center\.style\.paddingLeft/)
 })
 
 test('persists group memory in the local host and keeps progressive layers in the browser', () => {
@@ -66,7 +68,20 @@ test('automatically enters the current summary once for every group-memory revis
 
 test('archives a requirement group only after its native conversations archive', () => {
   assert.match(client, /archivedAt/)
-  assert.match(client, /归档当前需求组及其对话/)
+  assert.match(client, /归档需求组/)
   assert.match(client, /props\.onArchiveSession\(sessionId\)/)
   assert.match(client, /ctx\.workspaces\.archiveSession\(sessionId\)/)
+})
+
+test('allows multiple groups and keeps status and archive actions on each group', () => {
+  assert.match(client, /groups: \[\.\.\.project\.groups, group\]/)
+  assert.match(client, /pw-groupEdit/)
+  assert.match(client, /pw-groupMenu/)
+  assert.match(client, /需求进度/)
+  assert.match(client, /pw-createGroup/)
+  assert.doesNotMatch(client, /window\.prompt/)
+  assert.doesNotMatch(client, /window\.confirm/)
+  assert.doesNotMatch(client, /window\.alert/)
+  assert.match(client, /pw-archiveConfirm/)
+  assert.match(client, /const selectedGroup = visibleGroups\.find/)
 })
