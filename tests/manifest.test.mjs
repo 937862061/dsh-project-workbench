@@ -24,3 +24,10 @@ test('keeps group memory deliberately user-controlled', () => {
   assert.match(client, /复制当前层到剪贴板/)
   assert.doesNotMatch(client, /agent\.inject/)
 })
+
+test('archives a requirement group only after its native conversations archive', () => {
+  assert.match(client, /archivedAt/)
+  assert.match(client, /归档当前需求组及其对话/)
+  assert.match(client, /props\.onArchiveSession\(sessionId\)/)
+  assert.match(client, /ctx\.workspaces\.archiveSession\(sessionId\)/)
+})

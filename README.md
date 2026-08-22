@@ -21,6 +21,7 @@ The profile adds this bundle after its existing Web bundle. The browser discover
 - The project selector reads existing native workspaces. Requirement groups, their statuses, group-to-session links, and three memory layers are stored locally in browser storage.
 - Selecting a group lists its linked native conversations. Selecting a conversation uses the native session navigator. Creating a group conversation uses the native workspace session flow and then records the returned session in the selected group.
 - Group memory has three independently revealed layers: summary, changes, and evidence. The panel opens one layer at a time and can copy the selected layer for an intentional paste into a conversation.
+- Archiving a requirement group first archives every linked native conversation through the host API. The group moves out of the default list only when every conversation was archived; if any archive fails, the group stays visible so the operation can be retried.
 
 ## Model experience
 

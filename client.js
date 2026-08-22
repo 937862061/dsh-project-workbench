@@ -38,6 +38,7 @@ window.__ModuleLoader__.load({
               id: group.id,
               name: typeof group.name === 'string' && group.name.trim() ? group.name : '未命名需求组',
               status: STATUS[group.status] === undefined ? 'active' : group.status,
+              archivedAt: Number.isFinite(group.archivedAt) ? group.archivedAt : null,
               sessionIds: Array.isArray(group.sessionIds) ? group.sessionIds.filter(id => typeof id === 'string') : [],
               memory: {
                 summary: typeof group.memory?.summary === 'string' ? group.memory.summary : '',
@@ -116,6 +117,7 @@ window.__ModuleLoader__.load({
       const [statusFilter, setStatusFilter] = useState(undefined)
       const [memoryOpen, setMemoryOpen] = useState(false)
       const [memoryLayer, setMemoryLayer] = useState('summary')
+      const [archiving, setArchiving] = useState(false)
       const [panelRef, left] = useSidebarOffset()
       const workspaces = props.useWorkspaces(state => state.items)
       const sessions = props.useSessions(state => state)
@@ -141,22 +143,23 @@ window.__ModuleLoader__.load({
       }, [workspaceId, workspaces, currentWorkspaceId])
 
       const project = workspaceId === undefined ? { groups: [] } : projectOf(data, workspaceId)
+      const activeGroups = project.groups.filter(group => group.archivedAt === null)
       const visibleGroups = statusFilter === undefined
-        ? project.groups
-        : project.groups.filter(group => group.status === statusFilter)
-      const selectedGroup = project.groups.find(group => group.id === groupId)
+        ? activeGroups
+        : activeGroups.filter(group => group.status === statusFilter)
+      const selectedGroup = activeGroups.find(group => group.id === groupId)
         ?? visibleGroups[0]
-        ?? project.groups[0]
+        ?? activeGroups[0]
 
       useEffect(() => {
         if (selectedGroup !== undefined && selectedGroup.id !== groupId) setGroupId(selectedGroup.id)
       }, [selectedGroup, groupId])
 
       const counts = useMemo(() => ({
-        active: project.groups.filter(group => group.status === 'active').length,
-        verify: project.groups.filter(group => group.status === 'verify').length,
-        complete: project.groups.filter(group => group.status === 'complete').length,
-      }), [project.groups])
+        active: activeGroups.filter(group => group.status === 'active').length,
+        verify: activeGroups.filter(group => group.status === 'verify').length,
+        complete: activeGroups.filter(group => group.status === 'complete').length,
+      }), [activeGroups])
 
       const update = (next) => {
         setData(next)
@@ -167,7 +170,7 @@ window.__ModuleLoader__.load({
         if (workspaceId === undefined) return
         const name = window.prompt('需求组名称')?.trim()
         if (!name) return
-        const group = { id: makeId('group'), name, status: 'active', sessionIds: [], memory: { summary: '', changes: '', evidence: '' } }
+        const group = { id: makeId('group'), name, status: 'active', archivedAt: null, sessionIds: [], memory: { summary: '', changes: '', evidence: '' } }
         update(writeProject(data, workspaceId, { groups: [...project.groups, group] }))
         setGroupId(group.id)
         setStatusFilter(undefined)
@@ -200,6 +203,25 @@ window.__ModuleLoader__.load({
       const updateMemory = (layer, value) => {
         if (selectedGroup === undefined) return
         updateGroup(selectedGroup.id, group => ({ ...group, memory: { ...group.memory, [layer]: value } }))
+      }
+
+      const archiveGroup = async () => {
+        if (selectedGroup === undefined || archiving) return
+        const sessionCount = selectedGroup.sessionIds.length
+        if (!window.confirm(`归档“${selectedGroup.name}”及其中 ${sessionCount} 个对话？原生会话将从工作区列表隐藏。`)) return
+        setArchiving(true)
+        const failures = []
+        for (const sessionId of selectedGroup.sessionIds) {
+          try { await props.onArchiveSession(sessionId) } catch { failures.push(sessionId) }
+        }
+        setArchiving(false)
+        if (failures.length > 0) {
+          window.alert(`已归档 ${sessionCount - failures.length} 个对话；${failures.length} 个对话未能归档。需求组保持未归档，可再次尝试。`)
+          return
+        }
+        updateGroup(selectedGroup.id, group => ({ ...group, archivedAt: Date.now() }))
+        setGroupId(undefined)
+        setMemoryOpen(false)
       }
 
       const sessionsInGroup = selectedGroup === undefined ? [] : selectedGroup.sessionIds
@@ -251,8 +273,10 @@ window.__ModuleLoader__.load({
             h('div', { className: 'pw-sectionHeader' }, h('span', null, '需求组'),
               selectedGroup === undefined
                 ? h('button', { type: 'button', className: 'pw-smallButton', onClick: addGroup, title: '新建需求组', 'aria-label': '新建需求组' }, '+')
-                : h('select', { value: selectedGroup.status, 'aria-label': '当前需求状态', onChange: event => updateGroup(selectedGroup.id, group => ({ ...group, status: event.target.value })) },
-                  ...Object.entries(STATUS).map(([key, status]) => h('option', { key, value: key }, status.label)))),
+                : h('span', null,
+                  h('select', { value: selectedGroup.status, 'aria-label': '当前需求状态', onChange: event => updateGroup(selectedGroup.id, group => ({ ...group, status: event.target.value })) },
+                    ...Object.entries(STATUS).map(([key, status]) => h('option', { key, value: key }, status.label))),
+                  h('button', { type: 'button', className: 'pw-smallButton', disabled: archiving, onClick: () => { void archiveGroup() }, title: '归档当前需求组及其对话', 'aria-label': '归档当前需求组及其对话' }, archiving ? '…' : '归档'))),
             groupRows.length === 0 ? h('p', { className: 'pw-empty' }, workspaceId === undefined ? '先在原生工作区中添加项目。' : '创建一个需求组来管理相关会话。') : groupRows),
           h('hr', { className: 'pw-divider' }),
           h('section', { className: 'pw-section' },
@@ -307,6 +331,7 @@ window.__ModuleLoader__.load({
             ctx.sessions.open(sessionId)
             return sessionId
           },
+          onArchiveSession: async sessionId => { await ctx.workspaces.archiveSession(sessionId) },
         }),
       }, ProjectWorkbench))
     }
