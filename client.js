@@ -6,6 +6,7 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const { createElement: h, useEffect, useLayoutEffect, useMemo, useRef, useState } = React
     const STORAGE_KEY = 'dsh-project-workbench.v1'
+    const STATE_ENDPOINT = '/project-workbench/state'
     const STATUS = {
       active: { label: '进行中', className: 'active' },
       verify: { label: '待验证', className: 'verify' },
@@ -59,6 +60,25 @@ window.__ModuleLoader__.load({
       try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) } catch {
         // A browser with storage disabled stays usable for the current page session.
       }
+    }
+
+    function hasProjects(data) {
+      return Object.keys(data.projects).length > 0
+    }
+
+    async function loadRemoteData() {
+      const response = await window.fetch(STATE_ENDPOINT, { cache: 'no-store' })
+      if (!response.ok) throw new Error(`加载本地工作台数据失败：${response.status}`)
+      return normalize(await response.json())
+    }
+
+    async function saveRemoteData(data) {
+      const response = await window.fetch(STATE_ENDPOINT, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(data),
+      })
+      if (!response.ok) throw new Error(`保存本地工作台数据失败：${response.status}`)
     }
 
     function projectOf(data, workspaceId) {
@@ -130,6 +150,20 @@ window.__ModuleLoader__.load({
         window.addEventListener('storage', receive)
         return () => { window.removeEventListener('storage', receive) }
       }, [])
+      useEffect(() => {
+        let active = true
+        void loadRemoteData().then(remote => {
+          const local = loadData()
+          const next = hasProjects(remote) ? remote : local
+          if (!active) return
+          setData(next)
+          saveData(next)
+          if (!hasProjects(remote) && hasProjects(local)) void saveRemoteData(local).catch(() => {})
+        }).catch(() => {
+          // The cached browser copy remains usable if the host has not reloaded the bundle yet.
+        })
+        return () => { active = false }
+      }, [])
 
       const currentWorkspaceId = useMemo(() => {
         const current = sessions.current === undefined ? undefined : sessions.byId[sessions.current]
@@ -164,6 +198,7 @@ window.__ModuleLoader__.load({
       const update = (next) => {
         setData(next)
         saveData(next)
+        void saveRemoteData(next).catch(() => {})
       }
 
       const addGroup = () => {
@@ -267,7 +302,7 @@ window.__ModuleLoader__.load({
             onClick: () => setStatusFilter(current => current === key ? undefined : key),
           }, h('span', null, status.label), h('b', null, counts[key])))),
         h('button', { type: 'button', className: 'pw-memoryToggle', onClick: () => setMemoryOpen(true), disabled: selectedGroup === undefined },
-          h('span', null, '组记忆 · 按需读取'), h('span', { className: 'pw-count' }, summaryCount)),
+          h('span', null, '组记忆 · 摘要自动带出'), h('span', { className: 'pw-count' }, summaryCount)),
         h('main', { className: 'pw-scroll' },
           h('section', { className: 'pw-section' },
             h('div', { className: 'pw-sectionHeader' }, h('span', null, '需求组'),
@@ -313,7 +348,9 @@ window.__ModuleLoader__.load({
           'aria-selected': layer === key, onClick: () => setLayer(key),
         }, label))),
         h('div', { className: 'pw-memoryBody' },
-          h('p', { className: 'pw-memoryHint' }, '只展开当前层；内容保存在本机并由该组全部会话共用。'),
+          h('p', { className: 'pw-memoryHint' }, layer === 'summary'
+            ? '摘要会在该组会话的下一次请求中自动带出；其余层按需展开。'
+            : '只展开当前层；改动点和证据保留为按需读取的渐进式上下文。'),
           h('textarea', { className: 'pw-textarea', value, placeholder: '记录当前需求的关键信息…', onChange: event => onChange(layer, event.target.value) }),
           h('button', { type: 'button', className: 'pw-copy', onClick: () => { void copy() } }, copied ? '已复制' : '复制当前层到剪贴板'))
       )

@@ -23,17 +23,19 @@ The profile loads this bundle after its existing Web bundle. The browser discove
 ## Features
 
 - The workbench is a full-height overlay column aligned to the right edge of the native sidebar. Its header only has a collapse control; when collapsed, it becomes a narrow vertical tab.
-- The project selector reads existing native workspaces. Requirement groups, their statuses, group-to-session links, and three memory layers are stored in local browser storage.
+- The project selector reads existing native workspaces. Requirement groups, their statuses, group-to-session links, and three memory layers persist in the local DSH data directory; browser storage is an offline cache and migration source for older data.
 - Selecting a group lists its linked native conversations. Selecting a conversation uses the native session navigator. Creating a group conversation uses the native workspace session flow and then records the returned session in the selected group.
-- Group memory has three independently revealed layers: summary, changes, and evidence. The panel opens one layer at a time, and the user can copy the selected layer for an intentional paste into a conversation.
+- Group memory has three independently revealed layers: summary, changes, and evidence. The panel opens one layer at a time; the summary enters the next model request in a group conversation automatically, while changes and evidence remain available for intentional reading, copying, or pasting.
 - Archiving a requirement group first archives every linked native conversation through the host API. The group leaves the default list only after every archive succeeds; if any archive fails, the group remains visible so the operation can be retried.
 
 ## Model experience
 
-The browser plugin never injects group memory into a model request. A user can deliberately copy one revealed layer into the native composer, so the model receives only explicitly chosen memory. A later host-side companion can add durable session events and an explicit context action for model-visible memory injection.
+Before the first model step in a group conversation, the host adds the current group summary as a source-attributed context message. The message enters the session log and the model request with the user’s current input. A summary revision is added once on the next request; the same revision is not duplicated. If the summary conflicts with the user’s current request, the current request takes precedence.
+
+Changes and evidence remain progressive disclosure: they are not injected automatically, so a request does not carry unrelated detail by default.
 
 ## Known limitations and future work
 
-- Browser storage is local to the current browser profile. It is not shared with another device or user and can be cleared by browser data cleanup.
+- This is a local, single-user workbench. Its data is stored on the current device in the DSH data directory and is not shared with another device or user.
 - The public overlay slot does not expose the native sidebar width. The plugin measures the first frame column to align its overlay; a host-provided overlay anchor would remove that DOM-layout dependency.
-- The external API does not expose a composer draft insertion action. Memory is copied instead of silently injected, preserving the user's choice of what reaches a model.
+- The external API does not expose a composer draft insertion action. The summary uses session context; progressive layers remain available for copying into the native composer.
