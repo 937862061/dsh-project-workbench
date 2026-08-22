@@ -1,5 +1,7 @@
 # Project Workbench
 
+设计稿与产品边界见 [docs/design.md](docs/design.md)。
+
 Project Workbench is a local DeepSeek Harness Web bundle that adds a full-height workbench column beside the existing sidebar. It groups native conversations as `project → requirement group → conversation` without replacing the sidebar, conversation view, or composer.
 
 ## Install
