@@ -85,3 +85,15 @@ test('allows multiple groups and keeps status and archive actions on each group'
   assert.match(client, /pw-archiveConfirm/)
   assert.match(client, /const selectedGroup = visibleGroups\.find/)
 })
+
+test('renames groups and uses an accessible styled project picker in the host language', () => {
+  assert.match(client, /pw-groupNameInput/)
+  assert.match(client, /const saveRename =/)
+  assert.doesNotMatch(client, /pw-renameAction/)
+  assert.match(client, /pw-projectTrigger/)
+  assert.match(client, /role: 'listbox'/)
+  assert.doesNotMatch(client, /h\('select'/)
+  assert.match(client, /document\.documentElement\.lang/)
+  assert.match(client, /MutationObserver/)
+  assert.match(client, /COPY =/)
+})
