@@ -10,6 +10,7 @@ test('declares an installable browser bundle', () => {
   assert.equal(packageJson.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(packageJson.dsh.client.platform, 'web')
   assert.equal(packageJson.exports['./client'], './client.js')
+  assert.equal(packageJson.exports['./package.json'], './package.json')
   assert.match(patch, /name: dsh-project-workbench/)
 })
 
