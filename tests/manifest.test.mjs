@@ -16,8 +16,11 @@ test('declares an installable browser bundle', () => {
   assert.match(patch, /name: dsh-project-workbench/)
 })
 
-test('adds only the additive shell overlay surface', () => {
+test('adds an overlay panel and a native sidebar footer action', () => {
   assert.match(client, /ctx\.slots\.inject\('shell\.overlay'/)
+  assert.match(client, /ctx\.slots\.inject\('sidebar\.footer\.action'/)
+  assert.match(client, /name: 'sidebar\.footer\.action'/)
+  assert.match(client, /order: 20/)
   assert.doesNotMatch(client, /sidebar\.workspaces/)
   assert.doesNotMatch(client, /name: 'conversation'/)
   assert.match(client, /closest\('\[data-shell-overlay\]'\)/)
@@ -33,14 +36,25 @@ test('uses optional Desktop and Web capabilities while keeping ordinary DSH load
   assert.match(packageJson.description, /Web and Desktop/)
 })
 
-test('keeps a settings-style workbench toggle available in both panel states', () => {
-  assert.match(client, /const workbenchToggle =/)
-  assert.match(client, /setCollapsed\(current => !current\)/)
+test('keeps a native-sidebar workbench toggle available in both panel states', () => {
+  assert.match(client, /function WorkbenchLauncher\(\{ wide \}\)/)
+  assert.match(client, /className: 'pw-sidebarAction'/)
+  assert.match(client, /onClick: \(\) => setOpen\(!open\)/)
   assert.match(client, /center\.style\.paddingLeft = `\$\{collapsed \? 0 : 320\}px`/)
-  assert.match(client, /h\(React\.Fragment, null,\s*workbenchToggle/)
-  assert.match(client, /'data-active': !collapsed/)
-  assert.match(client, /\.pw-rail\[data-active="true"\]/)
-  assert.match(client, /\.pw-rail:focus-visible/)
+  assert.match(client, /'aria-pressed': open/)
+  assert.doesNotMatch(client, /className: 'pw-rail'/)
+})
+
+test('stacks footer actions above settings so the launcher stays visible beside other registrants', () => {
+  // The host wraps every sidebar.footer.action entry in a display:contents
+  // [data-slot] anchor, so the launcher is never a direct child of the footer
+  // container; the stacking rule must select through that anchor (with a
+  // direct-child fallback) and force the footer column top-to-bottom.
+  assert.match(client, /\[class\*="footerActions"\]:has\(> \[data-slot="sidebar\.footer\.action"\]\)/)
+  assert.match(client, /\[class\*="footerActions"\]:has\(> \.pw-sidebarAction\)/)
+  assert.match(client, /flex-direction:column/)
+  // The launcher stays in sequence after the host's default (order 0) entries.
+  assert.match(client, /id: 'project-workbench',\n\s*order: 20/)
 })
 
 test('persists group memory in the local host and keeps progressive layers in the browser', () => {
