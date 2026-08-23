@@ -35,6 +35,7 @@ window.__ModuleLoader__.load({
         archiveFailed: (done, failed) => `已归档 ${done} 个对话；${failed} 个对话未能归档。需求组保持未归档，可再次尝试。`,
         archivedGroup: (name, count) => `已归档“${name}”及其 ${count} 个对话。`, renamedGroup: name => `已将需求组改名为“${name}”。`,
         summary: '摘要', notes: '备注', memoryModeLabel: '自动更新摘要', memoryHintAuto: '自动更新：推进需求后自动刷新，并在组内每个会话的第一次对话时带入背景。', memoryHintManual: '手动维护：摘要由你维护，不会被自动更新覆盖。', memoryHintNotes: '手动记录需要长期保留的信息；不会自动带入对话。', memoryPlaceholder: '记录当前需求的关键信息…',
+        requirement: '需求', progress: '进展', requirementPlaceholder: '例如：登录模块重构…', progressPlaceholder: '例如：已完成登录改造并通过测试…',
         copyLayer: '复制', copied: '已复制', editLayer: '编辑', doneEditing: '完成', backToWorkbench: '返回工作台', justNow: '刚刚', minutesAgo: count => `${count}分钟`, hoursAgo: count => `${count}小时`, daysAgo: count => `${count}天`, monthsAgo: count => `${count}个月`, yearsAgo: count => `${count}年`,
         removeFromGroup: '移出需求组', removedFromGroup: name => `已将“${name}”移出需求组，可添加到其他需求组。`,
       },
@@ -57,6 +58,7 @@ window.__ModuleLoader__.load({
         archiveFailed: (done, failed) => `Archived ${done} conversation${done === 1 ? '' : 's'}; ${failed} could not be archived. The requirement group remains available to retry.`,
         archivedGroup: (name, count) => `Archived “${name}” and its ${count} conversation${count === 1 ? '' : 's'}.`, renamedGroup: name => `Renamed the requirement group to “${name}”.`,
         summary: 'Summary', notes: 'Notes', memoryModeLabel: 'Auto-update summary', memoryHintAuto: 'Auto: refreshes after progress and is carried into the first conversation of each group session.', memoryHintManual: 'Manual: you maintain the summary; auto-updates never overwrite it.', memoryHintNotes: 'Manually maintained information that is never carried into conversations.', memoryPlaceholder: 'Record the important details for this requirement…',
+        requirement: 'Requirement', progress: 'Progress', requirementPlaceholder: 'For example: Sign-in module redesign…', progressPlaceholder: 'For example: Sign-in rework done and tests pass…',
         copyLayer: 'Copy', copied: 'Copied', editLayer: 'Edit', doneEditing: 'Done', backToWorkbench: 'Back to workbench', justNow: 'now', minutesAgo: count => `${count}min`, hoursAgo: count => `${count}h`, daysAgo: count => `${count}d`, monthsAgo: count => `${count}mo`, yearsAgo: count => `${count}y`,
         removeFromGroup: 'Remove from group', removedFromGroup: name => `Removed “${name}” from the group; it can be added to another group.`,
       },
@@ -230,7 +232,14 @@ window.__ModuleLoader__.load({
       style.textContent += `
         /* Formatted memory display: labeled 需求/进展 rows for the summary and
            lightweight markdown for notes. */
-        .pw-memoryRich{display:grid;gap:6px;flex:1;min-height:0;overflow:auto;line-height:1.6;color:var(--dsw-alias-text-l1)}.pw-memRow{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--pw-border);border-radius:8px;background:var(--dsw-alias-bg-base)}.pw-memLabel{flex:none;margin-top:1px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--pw-accent) 12%,transparent);color:var(--pw-accent);font-size:11px;font-weight:700;line-height:18px}.pw-memContent{min-width:0;flex:1;overflow-wrap:anywhere;white-space:pre-wrap}.pw-memPara{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.pw-memPara.pw-memEmpty{color:var(--pw-muted)}.pw-memHeading{margin:2px 0;font-weight:700}.pw-memH1{font-size:15px}.pw-memH2{font-size:14px}.pw-memH3{font-size:13px}.pw-memList{margin:0;padding-left:18px}.pw-memList li{margin:2px 0}.pw-memCode{overflow:auto;padding:8px 10px;border:1px solid var(--pw-border);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-text-l1);font-family:var(--dsh-font-mono,monospace);font-size:12px;line-height:1.5;white-space:pre}.pw-memoryRich code{font-family:var(--dsh-font-mono,monospace);font-size:12px;background:var(--dsw-alias-button-floating-fill);padding:1px 4px;border-radius:4px}.pw-memoryRich strong{font-weight:700}.pw-memoryRich em{font-style:italic}.pw-memoryHint{flex:none;line-height:1.55}.pw-memoryActions{display:flex;flex:none;gap:8px;margin-top:12px}.pw-memoryActions .pw-copy,.pw-memoryActions .pw-edit,.pw-memAction{flex:1;min-width:0;height:38px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid var(--pw-border);border-radius:9px;font:inherit;font-size:13px;font-weight:600;line-height:1;cursor:pointer;transition:background .16s ease;background:transparent;color:var(--dsw-alias-text-l2)}.pw-memAction:hover{background:var(--dsw-alias-button-floating-hover);color:var(--dsw-alias-text-l1)}.pw-memoryMode{display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px}.pw-memoryModeLabel{color:var(--dsw-alias-text-l2);font-size:12px;font-weight:600}.pw-switch{flex:none;position:relative;width:36px;height:20px;padding:0;border:1px solid var(--pw-border);border-radius:999px;background:var(--dsw-alias-button-floating-fill);cursor:pointer;transition:background .16s ease}.pw-switch[data-on="true"]{background:var(--pw-accent);border-color:var(--pw-accent)}.pw-switchKnob{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-bg-base,#fff);box-shadow:0 1px 2px color-mix(in srgb,#0d1117 24%,transparent);transition:left .16s ease}.pw-switch[data-on="true"] .pw-switchKnob{left:20px}
+        .pw-memoryRich{display:grid;gap:6px;flex:1;min-height:0;overflow:auto;line-height:1.6;color:var(--dsw-alias-text-l1)}.pw-memRow{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--pw-border);border-radius:8px;background:var(--dsw-alias-bg-base)}.pw-memLabel{flex:none;margin-top:1px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--pw-accent) 12%,transparent);color:var(--pw-accent);font-size:11px;font-weight:700;line-height:18px}.pw-memContent{min-width:0;flex:1;overflow-wrap:anywhere;white-space:pre-wrap}.pw-memPara{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.pw-memPara.pw-memEmpty{color:var(--pw-muted)}.pw-memHeading{margin:2px 0;font-weight:700}.pw-memH1{font-size:15px}.pw-memH2{font-size:14px}.pw-memH3{font-size:13px}.pw-memList{margin:0;padding-left:18px}.pw-memList li{margin:2px 0}.pw-memCode{overflow:auto;padding:8px 10px;border:1px solid var(--pw-border);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-text-l1);font-family:var(--dsh-font-mono,monospace);font-size:12px;line-height:1.5;white-space:pre}.pw-memoryRich code{font-family:var(--dsh-font-mono,monospace);font-size:12px;background:var(--dsw-alias-button-floating-fill);padding:1px 4px;border-radius:4px}.pw-memoryRich strong{font-weight:700}.pw-memoryRich em{font-style:italic}.pw-memoryHint{flex:none;line-height:1.55}.pw-memoryActions{display:flex;flex:none;gap:8px;margin-top:12px}.pw-memoryActions .pw-copy,.pw-memoryActions .pw-edit,.pw-memAction{flex:1;min-width:0;height:38px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid var(--pw-border);border-radius:9px;font:inherit;font-size:13px;font-weight:600;line-height:1;cursor:pointer;transition:background .16s ease;background:transparent;color:var(--dsw-alias-text-l2)}.pw-memAction:hover{background:var(--dsw-alias-button-floating-hover);color:var(--dsw-alias-text-l1)}.pw-memoryMode{display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px}.pw-memoryModeLabel{color:var(--dsw-alias-text-l2);font-size:12px;font-weight:600}.pw-switch{flex:none;position:relative;width:36px;height:20px;padding:0;border:1px solid var(--pw-border);border-radius:999px;background:var(--dsw-alias-button-floating-fill);cursor:pointer;transition:background .16s ease}.pw-switch[data-on="true"]{background:var(--pw-accent);border-color:var(--pw-accent)}.pw-switchKnob{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-bg-base,#fff);box-shadow:0 1px 2px color-mix(in srgb,#0d1117 24%,transparent);transition:left .16s ease}.pw-switch[data-on="true"] .pw-switchKnob{left:20px}.pw-memoryRichSummary{display:flex;flex-direction:column;gap:6px}.pw-memoryRichSummary .pw-memRow{flex:0 1 auto;min-height:0;overflow:auto}.pw-memoryRichSummary .pw-memRow[data-label="需求"]{flex:4 1 0}.pw-memoryRichSummary .pw-memRow[data-label="进展"]{flex:6 1 0}
+      `
+      style.textContent += `
+        /* Summary editing: independent 需求 / 进展 editors filling the pane.
+           The memory pane stretches over the panel and the two editors split
+           the remaining height 4:6 (requirement 4 / progress 6); the notes
+           editor fills the same space. */
+        .pw-memory{flex:1;min-height:0;display:flex;flex-direction:column}.pw-memoryBody{flex:1;min-height:0;display:flex;flex-direction:column}.pw-summaryEditors{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}.pw-summaryEditor{display:flex;flex-direction:column;gap:6px;min-height:0}.pw-summaryEditorLabel{flex:none;font-size:11px;font-weight:700;color:var(--pw-muted)}.pw-summaryEditor .pw-textarea{flex:1;min-height:0;resize:none}.pw-summaryRequirement{flex:4}.pw-summaryProgress{flex:6}.pw-singleEditor{flex:1;min-height:0;display:flex;flex-direction:column}.pw-singleEditor .pw-textarea{flex:1;min-height:0;resize:none}
       `
       document.head.appendChild(style)
     }
@@ -960,7 +969,7 @@ window.__ModuleLoader__.load({
       let rowIndex = 0
       const flush = () => {
         if (current === null) return
-        rows.push(h('div', { className: 'pw-memRow', key: `pw-mem-row-${rowIndex}` },
+        rows.push(h('div', { className: 'pw-memRow', 'data-label': current.label, key: `pw-mem-row-${rowIndex}` },
           h('span', { className: 'pw-memLabel' }, current.label),
           h('span', { className: 'pw-memContent' }, inlineMarkup(current.lines.join('\n'), `pw-mem-row-${rowIndex}`))))
         rowIndex += 1
@@ -984,10 +993,59 @@ window.__ModuleLoader__.load({
       return nodes
     }
 
+    // The summary is edited as two INDEPENDENT parts (需求 / 进展), each in its
+    // own editor filling 4:6 of the pane. splitSummary pulls the first
+    // 需求/进展 pair out of the stored digest and keeps any remaining lines, so
+    // re-joining round-trips without losing content. An unstructured (manual)
+    // summary lives whole in the requirement box and is saved verbatim — editing
+    // never invents labels.
+    function splitSummary(text) {
+      const lines = String(text ?? '').split('\n')
+      let requirement = ''
+      let progress = ''
+      let structured = false
+      const extra = []
+      for (const line of lines) {
+        const match = /^(需求|进展)：\s*(.*)$/.exec(line)
+        if (match === null) {
+          if (line.trim() !== '') extra.push(line)
+          continue
+        }
+        structured = true
+        if (match[1] === '需求' && requirement === '') requirement = match[2].trim()
+        else if (match[1] === '进展' && progress === '') progress = match[2].trim()
+        else extra.push(line)
+      }
+      if (!structured && extra.length > 0) {
+        requirement = extra.join('\n')
+        extra.length = 0
+      }
+      return { requirement, progress, extra, structured }
+    }
+
+    function joinSummary(parts) {
+      const { requirement, progress, extra, structured } = parts
+      const req = requirement.trim()
+      const pro = progress.trim()
+      if (!structured && pro === '') return req
+      const lines = []
+      if (req !== '') lines.push(`需求：${req}`)
+      if (pro !== '') lines.push(`进展：${pro}`)
+      lines.push(...extra)
+      return lines.join('\n')
+    }
+
     function MemoryPane({ memory, memoryMode, onMemoryModeChange, layer, setLayer, onClose, onChange, copy }) {
       const [copied, setCopied] = useState(false)
       const [editing, setEditing] = useState(false)
       const value = memory[layer] ?? ''
+      const summaryParts = splitSummary(value)
+      const stopEditing = (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          setEditing(false)
+        }
+      }
       const copyLayer = async () => {
         const label = copy[layer] ?? copy.groupMemory
         try {
@@ -1016,12 +1074,31 @@ window.__ModuleLoader__.load({
             ? (memoryMode === 'manual' ? copy.memoryHintManual : copy.memoryHintAuto)
             : copy.memoryHintNotes),
           editing
-            ? h('textarea', {
-              className: 'pw-textarea', value, placeholder: copy.memoryPlaceholder, autoFocus: true,
-              onChange: event => onChange(layer, event.target.value),
-              onKeyDown: event => { if (event.key === 'Escape') { event.preventDefault(); setEditing(false) } },
-            })
-            : h('div', { className: 'pw-memoryRich', 'data-layer': layer },
+            ? (layer === 'summary'
+              // The summary edits as two independent parts in place, filling
+              // 4:6 of the pane (需求 4 / 进展 6), each saving on input.
+              ? h('div', { className: 'pw-summaryEditors', 'aria-label': copy.summary },
+                h('label', { className: 'pw-summaryEditor pw-summaryRequirement' },
+                  h('span', { className: 'pw-summaryEditorLabel' }, copy.requirement),
+                  h('textarea', {
+                    className: 'pw-textarea', value: summaryParts.requirement, placeholder: copy.requirementPlaceholder, autoFocus: true,
+                    onChange: event => onChange(layer, joinSummary({ ...summaryParts, requirement: event.target.value })),
+                    onKeyDown: stopEditing,
+                  })),
+                h('label', { className: 'pw-summaryEditor pw-summaryProgress' },
+                  h('span', { className: 'pw-summaryEditorLabel' }, copy.progress),
+                  h('textarea', {
+                    className: 'pw-textarea', value: summaryParts.progress, placeholder: copy.progressPlaceholder,
+                    onChange: event => onChange(layer, joinSummary({ ...summaryParts, progress: event.target.value })),
+                    onKeyDown: stopEditing,
+                  })))
+              : h('div', { className: 'pw-singleEditor' },
+                h('textarea', {
+                  className: 'pw-textarea', value, placeholder: copy.memoryPlaceholder, autoFocus: true,
+                  onChange: event => onChange(layer, event.target.value),
+                  onKeyDown: stopEditing,
+                })))
+            : h('div', { className: layer === 'summary' ? 'pw-memoryRich pw-memoryRichSummary' : 'pw-memoryRich', 'data-layer': layer },
               layer === 'summary' ? renderSummary(value) : renderRichLines(value)),
           h('div', { className: 'pw-memoryActions' },
             h('button', { type: 'button', className: 'pw-copy pw-memAction', onClick: () => { void copyLayer() } },

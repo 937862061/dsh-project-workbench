@@ -556,6 +556,15 @@ test('keeps an auto-updated summary plus a manual notes pane and refreshes after
   assert.match(client, /loadRemoteData\(\)\.then\(remote =>/)
 })
 
+test('sizes the requirement and progress rows in a 4:6 ratio in the summary view', () => {
+  assert.match(client, /pw-memoryRichSummary/)
+  assert.match(client, /'data-label': current\.label/)
+  assert.match(client, /flex:4 1 0/)
+  assert.match(client, /flex:6 1 0/)
+  // The ratio applies only to the summary view, never to the notes list.
+  assert.match(client, /layer === 'summary' \? 'pw-memoryRich pw-memoryRichSummary' : 'pw-memoryRich'/)
+})
+
 test('formats the summary and notes for display with a view/edit toggle', () => {
   // Self-contained lightweight markup (no ui-primitives dependency).
   assert.match(client, /function inlineMarkup/)
@@ -573,7 +582,7 @@ test('formats the summary and notes for display with a view/edit toggle', () => 
   assert.match(client, /setEditing\(current => !current\)/)
   assert.match(client, /editLayer: '编辑'/)
   assert.match(client, /doneEditing: '完成'/)
-  assert.match(client, /className: 'pw-memoryRich'/)
+  assert.match(client, /'pw-memoryRich'/)
   // The content box fills the column and scrolls; actions stay pinned below.
   assert.match(client, /\.pw-memoryRich\{display:grid;gap:6px;flex:1;min-height:0;overflow:auto/)
   assert.doesNotMatch(client, /max-height:320px/)
@@ -582,4 +591,31 @@ test('formats the summary and notes for display with a view/edit toggle', () => 
   assert.match(client, /current\.lines\.push\(line\.trim\(\)\)/)
   // No leftover inline layout styles on the action buttons.
   assert.doesNotMatch(client, /marginTop: '12px'/)
+})
+
+test('edits the summary as separate requirement and progress parts in place (4:6)', () => {
+  // The stored 需求/进展 digest splits into two independent editors.
+  assert.match(client, /function splitSummary/)
+  assert.match(client, /function joinSummary/)
+  assert.match(client, /const summaryParts = splitSummary\(value\)/)
+  assert.match(client, /className: 'pw-summaryEditors'/)
+  assert.match(client, /className: 'pw-summaryEditor pw-summaryRequirement'/)
+  assert.match(client, /className: 'pw-summaryEditor pw-summaryProgress'/)
+  assert.match(client, /copy\.requirement/)
+  assert.match(client, /copy\.progress/)
+  assert.match(client, /copy\.requirementPlaceholder/)
+  assert.match(client, /copy\.progressPlaceholder/)
+  // Each part saves on input by rejoining the single 需求/进展 digest.
+  assert.match(client, /onChange: event => onChange\(layer, joinSummary\(\{ \.\.\.summaryParts, requirement: event\.target\.value \}\)\)/)
+  assert.match(client, /onChange: event => onChange\(layer, joinSummary\(\{ \.\.\.summaryParts, progress: event\.target\.value \}\)\)/)
+  // The editors fill the pane and split the remaining height 4:6
+  // (requirement 4 / progress 6), each textarea stretching inside its block.
+  assert.match(client, /\.pw-memory\{flex:1;min-height:0;display:flex;flex-direction:column\}/)
+  assert.match(client, /\.pw-memoryBody\{flex:1;min-height:0;display:flex;flex-direction:column\}/)
+  assert.match(client, /\.pw-summaryRequirement\{flex:4\}/)
+  assert.match(client, /\.pw-summaryProgress\{flex:6\}/)
+  assert.match(client, /\.pw-summaryEditor \.pw-textarea\{flex:1;min-height:0;resize:none\}/)
+  // Notes still edit as a single pane-filling textarea.
+  assert.match(client, /className: 'pw-singleEditor'/)
+  assert.match(client, /onChange: event => onChange\(layer, event\.target\.value\)/)
 })
