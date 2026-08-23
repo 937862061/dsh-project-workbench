@@ -57,4 +57,35 @@ pnpm dsh --profile web
 - 所有数据只保存在当前设备的 DSH 数据目录中，不会上传，也不会跨设备同步。
 - 界面文案会跟随 DSH 当前语言自动切换。
 
+## 技术介绍
+
+插件由浏览器半与宿主半组成，通过公开的 Cordis 插槽与宿主服务接入，不接管原生侧边栏、会话或输入框。
+
+**接入面**
+
+- 浏览器半（`client.js`，`window.__ModuleLoader__` bundle）注册两个插槽：
+  - `sidebar.footer.action`（order 20）：侧边栏 footer 的“项目工作台”入口按钮，与设置、插件面板按钮样式统一；
+  - `shell.overlay`：工作台面板本体（全高 320px 列），通过测量 overlay 前的兄弟列定位在原生侧边栏右侧，并在中间对话列预留同宽空间。
+- 宿主半（`index.js`）通过 `webServer` 注册本地路由，并在 `agent/pre-step` 挂载摘要注入。
+
+**宿主路由**
+
+- `GET/PUT /project-workbench/state`：工作台状态的读写，持久化到当前 profile 的 `project-workbench/state.json`。
+- `POST /project-workbench/create-session`：经 `ctx.apiProxy.sessions.create` 真正铸造一个新会话（复用浏览器端的空白会话扫描，仅在没有可复用空白时调用）。
+- `GET /project-workbench/session-summary?sessionId=`：读取会话首条用户消息（`firstUserMessageSummary`，纯函数，240 字符截断），用于组记忆播种。
+
+**数据模型**
+
+状态结构为 `projects[workspaceId].groups[]`，每个需求组包含：`id`、`name`、`status`（进行中/待验证/已完成）、`archivedAt`、`sessionIds`、`memory { summary, changes, evidence }`。浏览器本地存储仅作离线缓存与旧数据迁移来源。
+
+**组记忆注入**
+
+`agent/pre-step` 在组内会话的第一步模型请求前，把当前组摘要作为带来源标识的上下文消息（`[project-workbench-memory group=… revision=…]`）加入请求；同一 revision 不会重复注入，摘要更新后下次请求自动带入新版本。
+
+**会话行为**
+
+- “新建对话”遵循原生 New Chat 语义：优先复用当前项目尚未发送过消息的空白会话（空白会话不显示时间、不累积），否则经宿主网关新建；
+- “添加已有对话”仅列出未被任何需求组认领、未归档的会话；
+- 组内会话行支持重命名、分叉（`ctx.sessions.fork`）、归档（`ctx.workspaces.archiveSession`）与移出需求组；运行状态指示与原生一致。
+
 设计稿与产品边界见 [docs/design.md](docs/design.md)。

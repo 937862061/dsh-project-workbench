@@ -57,4 +57,35 @@ pnpm dsh --profile web
 - All data stays in the DSH data directory on the current device — nothing is uploaded or synced across devices.
 - Labels follow the current DSH interface language automatically.
 
+## Technical overview
+
+The plugin has a browser half and a host half, integrated through public Cordis slots and host services without taking over the native sidebar, conversations, or composer.
+
+**Integration surface**
+
+- The browser half (`client.js`, a `window.__ModuleLoader__` bundle) registers two slots:
+  - `sidebar.footer.action` (order 20): the "Project Workbench" entry button in the sidebar footer, styled identically to the Settings and plugin-panel buttons;
+  - `shell.overlay`: the workbench panel itself (a full-height 320px column), positioned beside the native sidebar by measuring the column siblings preceding the overlay, with matching space reserved in the center conversation column.
+- The host half (`index.js`) registers local routes through `webServer` and attaches the summary injection on `agent/pre-step`.
+
+**Host routes**
+
+- `GET/PUT /project-workbench/state`: reads and writes the workbench state, persisted to `project-workbench/state.json` under the active profile.
+- `POST /project-workbench/create-session`: truly mints a new session via `ctx.apiProxy.sessions.create` (the browser first scans for a reusable blank session and only calls this when none exists).
+- `GET /project-workbench/session-summary?sessionId=`: returns the session's first user message (`firstUserMessageSummary`, a pure function, truncated at 240 chars) for group-memory seeding.
+
+**Data model**
+
+State is shaped as `projects[workspaceId].groups[]`; each requirement group carries `id`, `name`, `status` (in progress / review / completed), `archivedAt`, `sessionIds`, and `memory { summary, changes, evidence }`. Browser storage is only an offline cache and migration source for older data.
+
+**Group-memory injection**
+
+`agent/pre-step` adds the current group summary to the first model step of a group conversation as a source-attributed context message (`[project-workbench-memory group=… revision=…]`). The same revision is never injected twice; an updated summary is carried in on the next request.
+
+**Conversation behavior**
+
+- "New chat" follows native New Chat semantics: it reuses the project's unused blank session when one exists (blank chats show no timestamp and do not accumulate), and only mints a fresh one through the host gateway otherwise.
+- "Add existing chat" lists only conversations claimed by no requirement group and not archived.
+- Group conversation rows support rename, fork (`ctx.sessions.fork`), archive (`ctx.workspaces.archiveSession`), and remove-from-group; the running indicator matches the native sidebar.
+
 For the design and product boundary, see [docs/design.md](docs/design.md).
