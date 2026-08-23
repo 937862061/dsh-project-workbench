@@ -282,9 +282,10 @@ test('derives an initial summary from the first user message only', () => {
   assert.equal(firstUserMessageSummary({ events: 'not-an-array' }), '')
   assert.equal(firstUserMessageSummary({ events: [{ type: 'user/message', data: { content: [] } }] }), '')
   const longText = '开'.repeat(500)
-  const truncated = firstUserMessageSummary({ events: [{ type: 'user/message', data: { content: [{ type: 'text', text: longText }] } }] })
-  assert.ok(truncated.length < longText.length)
-  assert.match(truncated, /…$/)
+  const complete = firstUserMessageSummary({ events: [{ type: 'user/message', data: { content: [{ type: 'text', text: longText }] } }] })
+  // The seed keeps the whole opening message; no ellipsis truncation.
+  assert.equal(complete, longText)
+  assert.doesNotMatch(complete, /…$/)
 })
 
 test('auto-updates the group summary from every session: first progress request plus latest progress reply', () => {
@@ -316,7 +317,10 @@ test('auto-updates the group summary from every session: first progress request 
     { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '完成。' }] } } },
     { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
   ]])
-  assert.ok(long.length <= 600)
+  // Complete sentences are kept as-is; the summary is never cut with "…".
+  assert.match(long, /^需求：开+/)
+  assert.doesNotMatch(long, /…$/)
+  assert.ok(long.length > 2000)
 })
 
 test('regenerates group memory after each turn and persists it without touching manual notes', () => {
@@ -443,6 +447,7 @@ test('condenses the progress note to a single key sentence', () => {
   const progressLine = summary.split('\n').find(line => line.startsWith('进展：'))
   assert.ok(progressLine !== undefined)
   assert.ok(!progressLine.includes('\n'))
+  assert.doesNotMatch(summary, /…$/)
 })
 
 test('keeps an auto-updated summary plus a manual notes pane and refreshes after a group conversation', () => {

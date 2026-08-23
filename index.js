@@ -17,18 +17,10 @@ const CREATE_SESSION_PATH = '/project-workbench/create-session'
 const SESSION_SUMMARY_PATH = '/project-workbench/session-summary'
 const MAX_REQUEST_BODY_BYTES = 1_000_000
 const MEMORY_SOURCE = 'project-workbench'
-/** Longest auto-seeded summary; longer opening requests are truncated with an ellipsis. */
-const SUMMARY_MAX_CHARS = 240
-/** Hard cap for the composed, auto-maintained group summary. */
-const GROUP_SUMMARY_MAX_CHARS = 600
-/** Per-session excerpt cap inside the composed group summary. */
-const GROUP_SUMMARY_EXCERPT_CHARS = 120
 /** A reply at least this long counts as a substantive progress note. */
 const PROGRESS_REPLY_MIN_CHARS = 60
 /** A sentence at least this long counts as a real progress note. */
 const PROGRESS_SENTENCE_MIN_CHARS = 10
-/** Hard cap for the condensed single-line progress note. */
-const PROGRESS_REPLY_MAX_CHARS = 80
 /** Acknowledgment openers that never carry progress. */
 const ACK_OPENER = /^(好的|好，|明白了|收到|嗯，|让我先|我先)/
 /**
@@ -127,18 +119,16 @@ function messageText(message) {
 /**
  * Derive an initial group-memory summary from a session's first user message.
  * Seeding memory with the opening request gives a freshly attached group real
- * content without inventing anything; the user can refine it afterwards.
+ * content without inventing anything; the user can refine it afterwards. The
+ * text is kept complete — never cut with an ellipsis.
  * @param session - a live host Session (or anything exposing `.events`).
- * @param maxChars - hard cap; longer texts are truncated with an ellipsis.
  * @returns the trimmed first-user-message text, or '' when there is none.
  */
-export function firstUserMessageSummary(session, maxChars = SUMMARY_MAX_CHARS) {
+export function firstUserMessageSummary(session) {
   if (session === null || typeof session !== 'object' || !Array.isArray(session.events)) return ''
   const first = session.events.find(event => event?.type === 'user/message')
   if (first === undefined) return ''
-  const text = messageText(first.data).trim()
-  if (!text) return ''
-  return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`
+  return messageText(first.data).trim()
 }
 
 /**
@@ -171,25 +161,20 @@ function collectTurns(events) {
   return turns
 }
 
-function truncateText(text, maxChars) {
-  return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`
-}
-
 /**
  * Reduce a note to its key sentence: collapse whitespace to one line and
  * keep the first substantive sentence, skipping short acknowledgments, so
- * the summary stays compact and never lists details. Never invents content.
+ * the summary stays compact and never lists details. The key sentence is
+ * kept complete — never cut with an ellipsis. Never invents content.
  * @param text - the raw note text.
- * @param maxChars - hard cap; longer sentences are truncated with an ellipsis.
- * @returns the condensed single-line note, or '' when empty.
+ * @returns the complete single-line key sentence, or '' when empty.
  */
-function condenseText(text, maxChars) {
+function condenseText(text) {
   const singleLine = String(text ?? '').replace(/\s+/g, ' ').trim()
   if (!singleLine) return ''
   const sentences = singleLine.split(/(?<=[。！？!?])/).map(part => part.trim()).filter(Boolean)
-  const key = sentences.find(part => part.length >= PROGRESS_SENTENCE_MIN_CHARS && !ACK_OPENER.test(part))
+  return sentences.find(part => part.length >= PROGRESS_SENTENCE_MIN_CHARS && !ACK_OPENER.test(part))
     ?? sentences[0] ?? ''
-  return truncateText(key, maxChars)
 }
 
 /**
@@ -221,12 +206,11 @@ export function turnAdvancesRequirement(events, turnNumber) {
  * Request text of a session's FIRST progress turn, condensed to its key
  * sentence so the summary stays one line per label.
  * @param events - session events.
- * @param maxChars - hard cap; longer sentences are truncated with an ellipsis.
- * @returns the opening request, or '' when the session never worked on the requirement.
+ * @returns the complete opening request, or '' when the session never worked on the requirement.
  */
-function firstProgressRequest(events, maxChars = GROUP_SUMMARY_EXCERPT_CHARS) {
+function firstProgressRequest(events) {
   const turn = collectTurns(events).find(turnCountsAsProgress)
-  return turn === undefined ? '' : condenseText(turn.request, maxChars)
+  return turn === undefined ? '' : condenseText(turn.request)
 }
 
 /**
@@ -234,13 +218,12 @@ function firstProgressRequest(events, maxChars = GROUP_SUMMARY_EXCERPT_CHARS) {
  * sentence. Status answers and chit-chat after the last real work never
  * replace the recorded progress, and detail lists are not carried in.
  * @param events - session events.
- * @param maxChars - hard cap; longer sentences are truncated with an ellipsis.
- * @returns the latest progress reply, or '' when the session has no progress turn.
+ * @returns the complete latest progress reply, or '' when the session has no progress turn.
  */
-function lastProgressReply(events, maxChars = PROGRESS_REPLY_MAX_CHARS) {
+function lastProgressReply(events) {
   const progressTurns = collectTurns(events).filter(turnCountsAsProgress)
   const last = progressTurns[progressTurns.length - 1]
-  return last === undefined ? '' : condenseText(last.finalReply, maxChars)
+  return last === undefined ? '' : condenseText(last.finalReply)
 }
 
 /**
@@ -254,10 +237,9 @@ function lastProgressReply(events, maxChars = PROGRESS_REPLY_MAX_CHARS) {
  * @param previous - the current summary text ('' for a brand-new group).
  * @param sessionEventLists - the events array of each group session (requirement fallback).
  * @param turnSessionEvents - the events of the conversation that just ended (progress source).
- * @param maxChars - hard cap for the composed text.
- * @returns the updated single-pair summary, or '' when there is nothing to summarize.
+ * @returns the updated single-pair summary with complete sentences, or '' when there is nothing to summarize.
  */
-export function supplementGroupSummary(previous, sessionEventLists, turnSessionEvents = undefined, maxChars = GROUP_SUMMARY_MAX_CHARS) {
+export function supplementGroupSummary(previous, sessionEventLists, turnSessionEvents = undefined) {
   const base = typeof previous === 'string' && previous.trim() ? previous.trim() : ''
   let requirement = /^需求：\s*(.*)$/m.exec(base)?.[1]?.trim() ?? ''
   if (!requirement) {
@@ -284,19 +266,17 @@ export function supplementGroupSummary(previous, sessionEventLists, turnSessionE
   const lines = []
   if (requirement) lines.push(`需求：${requirement}`)
   lines.push(`进展：${progress || '（尚无回复）'}`)
-  const text = lines.join('\n')
-  return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`
+  return lines.join('\n')
 }
 
 /**
  * Initial composition for a brand-new group: same as supplementing from an
  * empty base (first session's opening request plus latest progress reply).
  * @param sessionEventLists - the events array of each group session.
- * @param maxChars - hard cap for the composed text.
  * @returns the composed single-pair summary, or '' when no session worked on the requirement.
  */
-export function deriveGroupSummary(sessionEventLists, maxChars = GROUP_SUMMARY_MAX_CHARS) {
-  return supplementGroupSummary('', sessionEventLists, undefined, maxChars)
+export function deriveGroupSummary(sessionEventLists) {
+  return supplementGroupSummary('', sessionEventLists, undefined)
 }
 
 function createContextMessage(text) {
