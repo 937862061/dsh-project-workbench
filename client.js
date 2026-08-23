@@ -15,42 +15,42 @@ window.__ModuleLoader__.load({
     const LAYERS = ['summary', 'changes', 'evidence']
     const COPY = {
       zh: {
-        workbench: '项目工作台', chooseProject: '选择项目', noWorkspace: '尚未创建工作区',
+        workbench: '项目工作台', workbenchNav: '项目工作台', chooseProject: '选择项目', noWorkspace: '尚未创建工作区',
         active: '进行中', verify: '待验证', complete: '已完成', statusOverview: '需求状态总览',
-        groupMemory: '组记忆 · 摘要自动带出', groups: '需求组', conversations: '组内对话',
+        groupMemory: '组记忆', groupMemoryDetail: '组记忆：摘要自动带出', groups: '需求组', conversations: '组内对话',
         unnamedGroup: '未命名需求组', newGroup: '新建需求组', createGroup: '创建需求组', groupName: '需求组名称',
-        groupNamePlaceholder: '例如：登录重构', cancel: '取消', create: '创建', editGroup: '编辑需求组', groupActions: '的操作', groupStatus: '需求进度', archiveGroup: '归档需求组',
+        groupNamePlaceholder: '例如：登录重构', cancel: '取消', create: '创建', editGroup: '编辑需求组', groupActions: '的操作', groupStatus: '进度', archiveGroup: '归档',
         archiveDescription: count => `归档后会同时归档该组的 ${count} 个原生对话，且不会影响其他需求组。`,
         confirmArchive: '确认归档', archiving: '正在归档…', expandWorkbench: '展开项目工作台', collapseWorkbench: '折叠工作台',
-        conversationsCount: count => `${count} 个对话`, attachConversation: '将当前对话加入此组',
+        conversationsCount: count => `${count} 个对话`, attachConversation: '加入当前对话',
         noWorkspaceHint: '先在原生工作区中添加项目。', noGroupHint: '创建一个需求组来管理相关会话。', noConversationHint: '当前组还没有对话。',
-        creatingConversation: '正在创建对话…', createConversation: '在当前组中新建对话', closeNotice: '关闭提示',
+        creatingConversation: '正在创建…', createConversation: '新建对话', closeNotice: '关闭',
         currentConversationInGroup: '当前对话已在此需求组中。', attachedConversation: '已将当前对话加入需求组。',
         createConversationFailed: '未能创建组内对话，请检查原生工作区后重试。',
         archiveFailed: (done, failed) => `已归档 ${done} 个对话；${failed} 个对话未能归档。需求组保持未归档，可再次尝试。`,
         archivedGroup: (name, count) => `已归档“${name}”及其 ${count} 个对话。`, renamedGroup: name => `已将需求组改名为“${name}”。`,
         summary: '摘要', changes: '改动点', evidence: '证据', memoryHintSummary: '摘要会在该组会话的下一次请求中自动带出；其余层按需展开。',
         memoryHintDetail: '只展开当前层；改动点和证据保留为按需读取的渐进式上下文。', memoryPlaceholder: '记录当前需求的关键信息…',
-        copyLayer: '复制当前层到剪贴板', copied: '已复制', backToWorkbench: '返回工作台', justNow: '刚刚', hoursAgo: count => `${count}小时前`, daysAgo: count => `${count}天前`,
+        copyLayer: '复制', copied: '已复制', backToWorkbench: '返回工作台', justNow: '刚刚', hoursAgo: count => `${count}小时前`, daysAgo: count => `${count}天前`,
       },
       en: {
-        workbench: 'Project Workbench', chooseProject: 'Choose project', noWorkspace: 'No workspace yet',
-        active: 'In progress', verify: 'Needs review', complete: 'Completed', statusOverview: 'Requirement status overview',
-        groupMemory: 'Group memory · summary carried in', groups: 'Requirement groups', conversations: 'Group conversations',
-        unnamedGroup: 'Untitled requirement group', newGroup: 'New requirement group', createGroup: 'Create requirement group', groupName: 'Requirement group name',
-        groupNamePlaceholder: 'For example: Sign-in redesign', cancel: 'Cancel', create: 'Create', editGroup: 'Edit requirement group', groupActions: ' actions', groupStatus: 'Requirement status', archiveGroup: 'Archive requirement group',
+        workbench: 'Project Workbench', workbenchNav: 'Workbench', chooseProject: 'Choose project', noWorkspace: 'No workspace yet',
+        active: 'In progress', verify: 'Review', complete: 'Completed', statusOverview: 'Requirement status overview',
+        groupMemory: 'Group memory', groupMemoryDetail: 'Group memory; the summary is carried in', groups: 'Groups', conversations: 'Chats',
+        unnamedGroup: 'Untitled group', newGroup: 'New group', createGroup: 'Create group', groupName: 'Group name',
+        groupNamePlaceholder: 'For example: Sign-in redesign', cancel: 'Cancel', create: 'Create', editGroup: 'Edit group', groupActions: ' actions', groupStatus: 'Status', archiveGroup: 'Archive',
         archiveDescription: count => `Archiving also archives this group's ${count} native conversation${count === 1 ? '' : 's'} without affecting other groups.`,
         confirmArchive: 'Archive', archiving: 'Archiving…', expandWorkbench: 'Expand project workbench', collapseWorkbench: 'Collapse project workbench',
-        conversationsCount: count => `${count} conversation${count === 1 ? '' : 's'}`, attachConversation: 'Add current conversation to this group',
+        conversationsCount: count => `${count} conversation${count === 1 ? '' : 's'}`, attachConversation: 'Add current chat',
         noWorkspaceHint: 'Add a project in the native workspace first.', noGroupHint: 'Create a requirement group to organize related conversations.', noConversationHint: 'There are no conversations in this group yet.',
-        creatingConversation: 'Creating conversation…', createConversation: 'New conversation in this group', closeNotice: 'Close notice',
+        creatingConversation: 'Creating…', createConversation: 'New chat', closeNotice: 'Dismiss',
         currentConversationInGroup: 'The current conversation is already in this group.', attachedConversation: 'Added the current conversation to the requirement group.',
         createConversationFailed: 'Could not create a group conversation. Check the native workspace and try again.',
         archiveFailed: (done, failed) => `Archived ${done} conversation${done === 1 ? '' : 's'}; ${failed} could not be archived. The requirement group remains available to retry.`,
         archivedGroup: (name, count) => `Archived “${name}” and its ${count} conversation${count === 1 ? '' : 's'}.`, renamedGroup: name => `Renamed the requirement group to “${name}”.`,
         summary: 'Summary', changes: 'Changes', evidence: 'Evidence', memoryHintSummary: 'The summary is carried into the next request in this group; open the other layers only when needed.',
         memoryHintDetail: 'Only the current layer is open. Changes and evidence stay progressive, on-demand context.', memoryPlaceholder: 'Record the important details for this requirement…',
-        copyLayer: 'Copy current layer to clipboard', copied: 'Copied', backToWorkbench: 'Back to workbench', justNow: 'Just now', hoursAgo: count => `${count}h ago`, daysAgo: count => `${count}d ago`,
+        copyLayer: 'Copy', copied: 'Copied', backToWorkbench: 'Back to workbench', justNow: 'Just now', hoursAgo: count => `${count}h ago`, daysAgo: count => `${count}d ago`,
       },
     }
 
@@ -171,7 +171,7 @@ window.__ModuleLoader__.load({
         .pw-header{min-height:64px;padding:12px 16px;border-bottom:1px solid var(--pw-border)}.pw-titleBlock{display:flex;min-width:0}.pw-title{font-size:17px;font-weight:700;letter-spacing:-.02em}.pw-iconButton,.pw-smallButton,.pw-groupEdit,.pw-back{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border:0;background:transparent;color:var(--dsw-alias-text-l2);touch-action:manipulation}.pw-iconButton{width:36px;height:36px;border:1px solid transparent;border-radius:9px;font-size:0}.pw-iconButton:hover,.pw-smallButton:hover,.pw-groupEdit:hover,.pw-back:hover{background:var(--dsw-alias-button-floating-hover);color:var(--dsw-alias-text-l1)}.pw-smallButton:disabled{opacity:.42;cursor:not-allowed}.pw-iconButton:focus-visible,.pw-smallButton:focus-visible,.pw-groupEdit:focus-visible,.pw-statusButton:focus-visible,.pw-memoryToggle:focus-visible,.pw-rowButton:focus-visible,.pw-primary:focus-visible,.pw-tab:focus-visible,.pw-back:focus-visible,.pw-menuStatus:focus-visible,.pw-archiveAction:focus-visible{outline:2px solid var(--pw-accent);outline-offset:2px}
         .pw-project{padding:14px 16px 10px}.pw-project select{height:40px;border:1px solid var(--pw-border);border-radius:10px;background:var(--dsw-alias-bg-base);font-weight:500;transition:border-color .16s ease,background .16s ease}.pw-project select:hover,.pw-project select:focus{border-color:var(--pw-accent);outline:0}
         .pw-statuses{margin:0 16px 12px;border:1px solid var(--pw-border);border-radius:10px;background:transparent}.pw-statusButton{min-height:54px;padding:8px 4px;color:var(--pw-muted);font-size:11px;font-weight:600;letter-spacing:.01em;transition:background .16s ease,color .16s ease}.pw-statusButton b{margin-top:2px;font-size:16px;font-variant-numeric:tabular-nums}.pw-statusButton[data-active="true"]{background:color-mix(in srgb,var(--pw-accent) 10%,transparent);color:var(--dsw-alias-text-l1)}
-        .pw-memoryToggle{height:38px;margin:0 16px 14px;padding:0 11px;border-color:var(--pw-border);border-radius:10px;background:color-mix(in srgb,var(--pw-accent) 5%,transparent);color:var(--dsw-alias-text-l2);transition:background .16s ease,border-color .16s ease}.pw-memoryToggle:hover{border-color:var(--pw-accent);background:color-mix(in srgb,var(--pw-accent) 10%,transparent)}.pw-memoryLeading{display:inline-flex;min-width:0;align-items:center;gap:7px;font-weight:600}.pw-count{min-width:22px;padding:2px 7px;border-radius:999px;background:var(--dsw-alias-button-floating-fill);font-size:11px;font-variant-numeric:tabular-nums}
+        .pw-memoryToggle{height:38px;margin:0 16px 14px;padding:0 11px;border-color:var(--pw-border);border-radius:10px;background:color-mix(in srgb,var(--pw-accent) 5%,transparent);color:var(--dsw-alias-text-l2);transition:background .16s ease,border-color .16s ease}.pw-memoryToggle:hover{border-color:var(--pw-accent);background:color-mix(in srgb,var(--pw-accent) 10%,transparent)}.pw-memoryLeading{display:inline-flex;min-width:0;align-items:center;gap:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.pw-count{min-width:22px;padding:2px 7px;border-radius:999px;background:var(--dsw-alias-button-floating-fill);font-size:11px;font-variant-numeric:tabular-nums}
         .pw-scroll{padding:0 12px 16px}.pw-section{padding-top:10px}.pw-sectionHeader{min-height:32px;margin:0 4px 6px;color:var(--dsw-alias-text-l1);font-size:12px;font-weight:700;letter-spacing:.04em}.pw-smallButton{width:32px;height:32px;border-radius:8px}.pw-divider{margin:14px 4px;border:0;background:var(--pw-border)}
         .pw-groupWrap{position:relative;margin:2px 0}.pw-groupLine{display:flex;align-items:center;border:1px solid transparent;border-radius:10px;transition:background .16s ease,border-color .16s ease}.pw-groupLine:hover{background:var(--dsw-alias-button-floating-hover)}.pw-groupLine[data-selected="true"]{border-color:color-mix(in srgb,var(--pw-accent) 45%,var(--pw-border));background:color-mix(in srgb,var(--pw-accent) 10%,transparent)}.pw-group{min-width:0;min-height:42px;padding:9px 8px 9px 10px;gap:9px;border-radius:9px;color:var(--dsw-alias-text-l2)}.pw-group:hover,.pw-group[data-selected="true"]{background:transparent;outline:0}.pw-groupEdit{width:32px;height:32px;margin-right:4px;border:1px solid transparent;border-radius:8px;color:var(--dsw-alias-text-l2);opacity:1}.pw-groupLine[data-selected="true"] .pw-groupEdit{color:var(--pw-accent)}.pw-dot{width:8px;height:8px;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 10%,transparent)}.pw-dot.active{background:var(--pw-accent);color:var(--pw-accent)}.pw-dot.verify{background:var(--dsw-alias-state-warning-primary,#c97810);color:var(--dsw-alias-state-warning-primary,#c97810)}.pw-dot.complete{background:var(--dsw-alias-state-success-primary,#2c8b57);color:var(--dsw-alias-state-success-primary,#2c8b57)}.pw-groupName{font-weight:600;overflow-wrap:anywhere}.pw-groupTotal{min-width:22px;padding:1px 6px;border-radius:999px;background:var(--dsw-alias-button-floating-fill);color:var(--pw-muted);font-size:11px;text-align:center}
         .pw-createGroup{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;margin:4px 4px 8px;padding:8px;border:1px solid color-mix(in srgb,var(--pw-accent) 36%,var(--pw-border));border-radius:10px;background:var(--dsw-alias-bg-base)}.pw-createGroup input{min-width:0;height:34px;padding:0 9px;border:1px solid var(--pw-border);border-radius:7px;background:transparent;color:var(--dsw-alias-text-l1);font:inherit}.pw-createGroup input:focus{border-color:var(--pw-accent);outline:2px solid color-mix(in srgb,var(--pw-accent) 22%,transparent);outline-offset:1px}.pw-formButton{height:34px;padding:0 10px;border:1px solid var(--pw-border);border-radius:7px;background:transparent;color:var(--dsw-alias-text-l2);font:12px/1 inherit;font-weight:600;cursor:pointer}.pw-formButton:hover{background:var(--dsw-alias-button-floating-hover);color:var(--dsw-alias-text-l1)}.pw-formButton[type="submit"]{border-color:var(--pw-accent);background:var(--pw-accent);color:var(--dsw-alias-bg-base,#fff)}.pw-formButton:disabled{opacity:.45;cursor:not-allowed}.pw-groupMenu{display:grid;gap:8px;margin:4px 4px 8px;padding:10px;border:1px solid var(--pw-border);border-radius:10px;background:var(--dsw-alias-bg-base)}.pw-menuLabel{color:var(--pw-muted);font-size:11px;font-weight:700}.pw-statusChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.pw-menuStatus{display:inline-flex;min-width:0;align-items:center;justify-content:center;gap:5px;height:32px;padding:0 5px;border:1px solid var(--pw-border);border-radius:7px;background:transparent;color:var(--dsw-alias-text-l2);font:11px/1 inherit;cursor:pointer}.pw-menuStatus[data-selected="true"]{border-color:var(--pw-accent);background:color-mix(in srgb,var(--pw-accent) 10%,transparent);color:var(--dsw-alias-text-l1)}.pw-menuStatus .pw-dot{width:6px;height:6px;box-shadow:none}.pw-archiveAction{display:flex;align-items:center;justify-content:center;gap:7px;height:34px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary,#c73a3a) 38%,var(--pw-border));border-radius:8px;background:transparent;color:var(--dsw-alias-state-error-primary,#c73a3a);font:12px/1 inherit;font-weight:600;cursor:pointer}.pw-archiveAction:hover{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#c73a3a) 9%,transparent)}.pw-archiveAction:disabled{opacity:.48;cursor:not-allowed}
@@ -422,7 +422,7 @@ window.__ModuleLoader__.load({
         ref: collapsed ? panelRef : null, className: 'pw-rail', style: railStyle, type: 'button',
         onClick: () => setCollapsed(current => !current), 'aria-label': collapsed ? copy.expandWorkbench : copy.collapseWorkbench,
         'aria-expanded': !collapsed, 'data-active': !collapsed,
-      }, h(Icon, { name: 'folder', size: 16 }), h('span', null, copy.workbench))
+      }, h(Icon, { name: 'folder', size: 16 }), h('span', null, copy.workbenchNav))
       if (collapsed) {
         return workbenchToggle
       }
@@ -512,7 +512,7 @@ window.__ModuleLoader__.load({
             key, type: 'button', className: 'pw-statusButton', 'data-active': statusFilter === key, 'aria-pressed': statusFilter === key,
             onClick: () => setStatusFilter(current => current === key ? undefined : key),
           }, h('span', null, copy[key]), h('b', null, counts[key])))),
-        h('button', { type: 'button', className: 'pw-memoryToggle', onClick: () => setMemoryOpen(true), disabled: selectedGroup === undefined },
+        h('button', { type: 'button', className: 'pw-memoryToggle', onClick: () => setMemoryOpen(true), disabled: selectedGroup === undefined, 'aria-label': copy.groupMemoryDetail },
           h('span', { className: 'pw-memoryLeading' }, h(Icon, { name: 'memory', size: 16 }), copy.groupMemory), h('span', { className: 'pw-count' }, summaryCount)),
         h('main', { className: 'pw-scroll' },
           h('section', { className: 'pw-section' },

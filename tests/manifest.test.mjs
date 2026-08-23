@@ -36,7 +36,7 @@ test('keeps a settings-style workbench toggle available in both panel states', (
 test('persists group memory in the local host and keeps progressive layers in the browser', () => {
   assert.match(client, /localStorage/)
   assert.match(client, /project-workbench\/state/)
-  assert.match(client, /复制当前层到剪贴板/)
+  assert.match(client, /copyLayer: '复制'/)
   assert.doesNotMatch(client, /agent\.inject/)
 })
 
@@ -78,7 +78,7 @@ test('automatically enters the current summary once for every group-memory revis
 
 test('archives a requirement group only after its native conversations archive', () => {
   assert.match(client, /archivedAt/)
-  assert.match(client, /归档需求组/)
+  assert.match(client, /archiveGroup: '归档'/)
   assert.match(client, /props\.onArchiveSession\(sessionId\)/)
   assert.match(client, /ctx\.workspaces\.archiveSession\(sessionId\)/)
 })
@@ -87,7 +87,7 @@ test('allows multiple groups and keeps status and archive actions on each group'
   assert.match(client, /groups: \[\.\.\.project\.groups, group\]/)
   assert.match(client, /pw-groupEdit/)
   assert.match(client, /pw-groupMenu/)
-  assert.match(client, /需求进度/)
+  assert.match(client, /groupStatus: '进度'/)
   assert.match(client, /pw-createGroup/)
   assert.doesNotMatch(client, /window\.prompt/)
   assert.doesNotMatch(client, /window\.confirm/)
@@ -106,4 +106,14 @@ test('renames groups and uses an accessible styled project picker in the host la
   assert.match(client, /document\.documentElement\.lang/)
   assert.match(client, /MutationObserver/)
   assert.match(client, /COPY =/)
+})
+
+test('uses compact visible controls without removing descriptive labels', () => {
+  assert.match(client, /workbenchNav: 'Workbench'/)
+  assert.match(client, /groupMemory: 'Group memory'/)
+  assert.match(client, /groups: 'Groups', conversations: 'Chats'/)
+  assert.match(client, /createConversation: 'New chat'/)
+  assert.match(client, /copyLayer: 'Copy'/)
+  assert.match(client, /'aria-label': copy\.groupMemoryDetail/)
+  assert.match(client, /text-overflow:ellipsis;white-space:nowrap/)
 })
