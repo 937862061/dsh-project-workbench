@@ -25,7 +25,7 @@ Project Workbench is a DSH sidebar plugin that groups the conversations of one r
 
 **Manage chats**: each chat's "⋯" menu lets you rename, fork (continue from the last step on a new line), archive, or remove it from the group (handy for moving it to another group). While a chat is running, its row shows the same live indicator as the native sidebar.
 
-**Take notes**: every group keeps a "summary" and "notes". The summary refreshes automatically and is carried into the **first conversation** of each group session so the session knows the background; it is never re-injected afterwards. Notes are maintained by you and are never carried into conversations.
+**Take notes**: every group keeps a "summary" and "notes". The summary refreshes automatically after a conversation that actually advanced the requirement (used a tool or produced a substantive result, and was not a status inquiry), and is carried into the **first conversation** of each group session so the session knows the background; it is never re-injected afterwards. Status questions, chit-chat, and unrelated Q&A never change it. Notes are maintained by you and are never carried into conversations.
 
 **Wrap up**: when the requirement is done, archive the group and its chats go with it.
 
@@ -80,7 +80,7 @@ State is shaped as `projects[workspaceId].groups[]`; each requirement group carr
 
 **Auto-updated group memory and injection**
 
-The host listens to `session/event` and, after every finished turn (`turn/end`) in a group conversation, updates the group summary ON TOP of its current content and persists it to `state.json`. The digest keeps a structured `需求：… / 进展：…` shape (one requirement line plus one latest-progress line per session, compact and easy for the model to read): an existing session's progress line is **refreshed in place** to its latest reply, a newly joined session **appends** its requirement/progress block, and when the length cap is hit the oldest progress lines are dropped — it is refined and supplemented, never rebuilt from scratch. `agent/pre-step` then adds the current summary as a source-attributed context message (`[project-workbench-memory group=… revision=…]`) only to the **first conversation** (first turn) of each group session; later turns are not re-injected. Notes stay local and never enter any model request.
+The host listens to `session/event` and, only after a turn that actually advanced the requirement (the request was not a status inquiry, and the turn used a tool or produced a substantive reply) finishes (`turn/end`), updates the group summary ON TOP of its current content and persists it to `state.json`. The digest keeps a structured `需求：… / 进展：…` shape (one requirement line plus one latest-progress line per session, compact and easy for the model to read): an existing session's progress line is **refreshed in place** to its latest progress reply, a newly joined session **appends** its requirement/progress block, and when the length cap is hit the oldest progress lines are dropped — it is refined and supplemented, never rebuilt from scratch. Status questions, chit-chat, and unrelated Q&A never change it. `agent/pre-step` then adds the current summary as a source-attributed context message (`[project-workbench-memory group=… revision=…]`) only to the **first conversation** (first turn) of each group session; later turns are not re-injected. Notes stay local and never enter any model request.
 
 **Conversation behavior**
 

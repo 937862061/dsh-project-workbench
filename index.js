@@ -23,6 +23,14 @@ const SUMMARY_MAX_CHARS = 240
 const GROUP_SUMMARY_MAX_CHARS = 600
 /** Per-session excerpt cap inside the composed group summary. */
 const GROUP_SUMMARY_EXCERPT_CHARS = 120
+/** A reply at least this long counts as a substantive progress note. */
+const PROGRESS_REPLY_MIN_CHARS = 60
+/**
+ * Request phrases that ask about the project instead of doing work: status
+ * inquiries, summaries, and overviews never refresh the summary. Best-effort
+ * heuristic; users can still edit the summary manually.
+ */
+const STATUS_INQUIRY = /(进展|进度|情况如何|什么情况|怎么样|如何了|状态如何|当前状态|目前状态|总结一下|汇总一下|回顾一下|做了什么|完成了什么|还有哪些|做完了吗|完成了吗|到哪一步|进行到哪|讲讲|介绍一下|介绍下|what have you done|where are we|how is it going|any progress|current status|summarize)/i
 
 /**
  * Create an empty durable workbench state.
@@ -128,29 +136,96 @@ export function firstUserMessageSummary(session, maxChars = SUMMARY_MAX_CHARS) {
 }
 
 /**
- * Return the latest non-empty assistant text reply in a session, capped.
+ * Fold a session's events into turns. A turn opens at `turn/start` and runs
+ * until the next one; the first non-plugin user message is the request, tool
+ * calls flag real actions, and the last assistant text is the final reply.
+ * @param events - session events.
+ * @returns per-turn summaries in order.
+ */
+function collectTurns(events) {
+  const turns = []
+  let current = undefined
+  for (const event of events) {
+    if (event?.type === 'turn/start') {
+      current = { turn: event.data?.turn, request: '', hasTools: false, finalReply: '' }
+      turns.push(current)
+      continue
+    }
+    if (current === undefined) continue
+    if (event.type === 'user/message' && event.data?.source?.kind !== 'plugin') {
+      const text = messageText(event.data).trim()
+      if (!current.request && text) current.request = text
+    } else if (event.type === 'tool/call') {
+      current.hasTools = true
+    } else if (event.type === 'assistant/message') {
+      const text = messageText(event.data?.message).trim()
+      if (text) current.finalReply = text
+    }
+  }
+  return turns
+}
+
+function truncateText(text, maxChars) {
+  return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`
+}
+
+/**
+ * Whether a turn counts as progress: the request is not a project status
+ * inquiry, and the turn either used a tool or produced a substantive reply.
+ * Status inquiries, chit-chat, and unrelated Q&A return false so they never
+ * refresh the group summary.
+ * @param turn - one fold from {@link collectTurns}.
+ * @returns whether the turn advanced the requirement.
+ */
+function turnCountsAsProgress(turn) {
+  if (STATUS_INQUIRY.test(turn.request)) return false
+  return turn.hasTools || turn.finalReply.length >= PROGRESS_REPLY_MIN_CHARS
+}
+
+/**
+ * Whether a finished turn advanced the requirement and should refresh the
+ * group summary.
+ * @param events - session events.
+ * @param turnNumber - the finished turn to classify.
+ * @returns whether the turn counts as progress.
+ */
+export function turnAdvancesRequirement(events, turnNumber) {
+  const turn = collectTurns(events).find(item => item.turn === turnNumber)
+  return turn !== undefined && turnCountsAsProgress(turn)
+}
+
+/**
+ * Request text of a session's FIRST progress turn, capped.
  * @param events - session events.
  * @param maxChars - hard cap; longer texts are truncated with an ellipsis.
- * @returns the latest assistant text, or '' when there is none.
+ * @returns the opening request, or '' when the session never worked on the requirement.
  */
-function lastAssistantMessageText(events, maxChars = GROUP_SUMMARY_EXCERPT_CHARS) {
-  let text = ''
-  for (const event of events) {
-    if (event?.type !== 'assistant/message') continue
-    const next = messageText(event.data?.message).trim()
-    if (next) text = next
-  }
-  if (!text) return ''
-  return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`
+function firstProgressRequest(events, maxChars = GROUP_SUMMARY_EXCERPT_CHARS) {
+  const turn = collectTurns(events).find(turnCountsAsProgress)
+  return turn === undefined ? '' : truncateText(turn.request, maxChars)
+}
+
+/**
+ * Final reply of a session's LAST progress turn, capped. Status answers and
+ * chit-chat after the last real work never replace the recorded progress.
+ * @param events - session events.
+ * @param maxChars - hard cap; longer texts are truncated with an ellipsis.
+ * @returns the latest progress reply, or '' when the session has no progress turn.
+ */
+function lastProgressReply(events, maxChars = GROUP_SUMMARY_EXCERPT_CHARS) {
+  const progressTurns = collectTurns(events).filter(turnCountsAsProgress)
+  const last = progressTurns[progressTurns.length - 1]
+  return last === undefined ? '' : truncateText(last.finalReply, maxChars)
 }
 
 /**
  * Update an existing group summary ON THE BASIS of its current content. The
  * digest stays a compact structured summary the model can read efficiently:
- * one `需求：` line per session (its opening request) with the session's
- * `进展：` line refreshed in place to the latest reply. New sessions append
- * their block; the original lines are preserved and refined — never rebuilt
- * from scratch, never simply overwritten.
+ * one `需求：` line per session (its first progress request) with the
+ * session's `进展：` line refreshed in place to the latest progress reply.
+ * Status inquiries and chit-chat never appear. New sessions append their
+ * block; the original lines are preserved and refined — never rebuilt from
+ * scratch, never simply overwritten.
  * @param previous - the current summary text ('' for a brand-new group).
  * @param sessionEventLists - the events array of each group session.
  * @param maxChars - hard cap; the oldest 进展 lines are dropped first to stay within it.
@@ -160,10 +235,10 @@ export function supplementGroupSummary(previous, sessionEventLists, maxChars = G
   const lines = typeof previous === 'string' && previous.trim() ? previous.trim().split('\n') : []
   for (const events of sessionEventLists) {
     if (!Array.isArray(events)) continue
-    const requirement = firstUserMessageSummary({ events }, GROUP_SUMMARY_EXCERPT_CHARS)
+    const requirement = firstProgressRequest(events)
     if (!requirement) continue
     const reqLine = `需求：${requirement}`
-    const progress = lastAssistantMessageText(events) || '（尚无回复）'
+    const progress = lastProgressReply(events) || '（尚无回复）'
     const progLine = `进展：${progress}`
     const reqIndex = lines.findIndex(line => line === reqLine)
     if (reqIndex >= 0) {
@@ -363,15 +438,19 @@ export function apply(ctx) {
     }), 'project-workbench: session-summary route')
   })
 
-  // Auto-maintained group memory: after every turn in a group session,
-  // refresh the group summary ON TOP of its current content — each session's
-  // 进展 line is updated in place and newly joined sessions append their
-  // block, so the digest evolves instead of being rebuilt from scratch. It is
-  // persisted, and new group sessions start from the freshest background.
-  // Best-effort: a failure must never break the session loop.
+  // Auto-maintained group memory: after a turn that actually worked on the
+  // requirement, refresh the group summary ON TOP of its current content —
+  // each session's 进展 line is updated in place and newly joined sessions
+  // append their block, so the digest evolves instead of being rebuilt from
+  // scratch. Status inquiries, chit-chat, and unrelated Q&A never refresh it.
+  // It is persisted, and new group sessions start from the freshest
+  // background. Best-effort: a failure must never break the session loop.
   ctx.on('session/event', (session, event) => {
     try {
       if (event?.type !== 'turn/end') return
+      // Status inquiries, chit-chat, and unrelated Q&A do not change the
+      // summary; only turns that actually worked on the requirement do.
+      if (!turnAdvancesRequirement(session.events, event.data?.turn)) return
       const agents = ctx.get('agents')
       const eventsOf = (sessionId) => {
         const agent = agents === undefined ? undefined : agents.get(sessionId)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { deriveGroupSummary, firstUserMessageSummary, memoryMessageForSession, normalizeState, supplementGroupSummary } from '../index.js'
+import { deriveGroupSummary, firstUserMessageSummary, memoryMessageForSession, normalizeState, supplementGroupSummary, turnAdvancesRequirement } from '../index.js'
 
 const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
@@ -287,25 +287,34 @@ test('derives an initial summary from the first user message only', () => {
   assert.match(truncated, /…$/)
 })
 
-test('auto-updates the group summary from every session: opening request plus latest reply', () => {
+test('auto-updates the group summary from every session: first progress request plus latest progress reply', () => {
   const events = [
-    { type: 'session/created', data: {} },
+    { type: 'turn/start', data: { turn: 1 } },
     { type: 'user/message', data: { content: [{ type: 'text', text: '登录模块重构的需求背景。' }] } },
-    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '已梳理现状。' }] } } },
-    { type: 'user/message', data: { content: [{ type: 'text', text: '继续。' }] } },
-    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '已完成登录改造并通过测试。' }] } } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '好的，我先看看现状。' }] } } },
+    { type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'apply_patch', arguments: '{}' } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '已完成登录改造并通过测试。' }] } } },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+    { type: 'turn/start', data: { turn: 2 } },
+    { type: 'user/message', data: { content: [{ type: 'text', text: '现在项目进展如何？' }] } },
+    { type: 'assistant/message', data: { turn: 2, step: 1, message: { content: [{ type: 'text', text: '当前已完成登录改造，正在做注册模块。' }] } } },
+    { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } },
   ]
   const summary = deriveGroupSummary([events])
   assert.match(summary, /需求：登录模块重构的需求背景。/)
-  // Only the latest assistant reply becomes the progress line.
+  // The status-inquiry turn (turn 2) must not become the progress line.
   assert.match(summary, /进展：已完成登录改造并通过测试。/)
-  assert.doesNotMatch(summary, /已梳理现状/)
-  // A group without any user message has no summary.
+  assert.doesNotMatch(summary, /正在做注册模块/)
+  // A group with no progress turn has no summary.
   assert.equal(deriveGroupSummary([[]]), '')
   assert.equal(deriveGroupSummary([null, 'x']), '')
   // The composed summary is capped, never a raw unbounded log.
   const long = deriveGroupSummary([[
+    { type: 'turn/start', data: { turn: 1 } },
     { type: 'user/message', data: { content: [{ type: 'text', text: '开'.repeat(2000) }] } },
+    { type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'bash', arguments: '{}' } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '完成。' }] } } },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
   ]])
   assert.ok(long.length <= 600)
 })
@@ -313,6 +322,7 @@ test('auto-updates the group summary from every session: opening request plus la
 test('regenerates group memory after each turn and persists it without touching manual notes', () => {
   assert.match(host, /ctx\.on\('session\/event', \(session, event\) =>/)
   assert.match(host, /event\?\.type !== 'turn\/end'/)
+  assert.match(host, /if \(!turnAdvancesRequirement\(session\.events, event\.data\?\.turn\)\) return/)
   assert.match(host, /supplementGroupSummary\(/)
   assert.match(host, /\{ \.\.\.group\.memory, summary: next \}/)
   assert.match(host, /writeState\(filePath, state\)/)
@@ -320,13 +330,19 @@ test('regenerates group memory after each turn and persists it without touching 
 
 test('supplements the existing summary on top of its content instead of overwriting it', () => {
   const sessionA = [
+    { type: 'turn/start', data: { turn: 1 } },
     { type: 'user/message', data: { content: [{ type: 'text', text: '登录模块重构的需求背景。' }] } },
-    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '已梳理现状。' }] } } },
-    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '已完成登录改造并通过测试。' }] } } },
+    { type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'apply_patch', arguments: '{}' } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '已梳理现状。' }] } } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '已完成登录改造并通过测试。' }] } } },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
   ]
   const sessionB = [
+    { type: 'turn/start', data: { turn: 1 } },
     { type: 'user/message', data: { content: [{ type: 'text', text: '补充接口文档。' }] } },
-    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '接口文档已补充。' }] } } },
+    { type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'apply_patch', arguments: '{}' } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '接口文档已补充。' }] } } },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
   ]
   // Build the digest once (empty base), then supplement it with a newer turn.
   const first = deriveGroupSummary([sessionA])
@@ -341,8 +357,11 @@ test('supplements the existing summary on top of its content instead of overwrit
   // A newer turn for session A refreshes its 进展 line IN PLACE (修改),
   // while the rest of the digest stays untouched.
   const sessionAnew = [
+    { type: 'turn/start', data: { turn: 1 } },
     { type: 'user/message', data: { content: [{ type: 'text', text: '登录模块重构的需求背景。' }] } },
-    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '性能测试通过。' }] } } },
+    { type: 'tool/call', data: { turn: 1, step: 1, callId: 'c2', name: 'bash', arguments: '{}' } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '性能测试通过。' }] } } },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
   ]
   const refreshed = supplementGroupSummary(updated, [sessionAnew])
   assert.match(refreshed, /需求：登录模块重构的需求背景。/)
@@ -359,6 +378,43 @@ test('supplements the existing summary on top of its content instead of overwrit
 test('carries the group summary only into a session first conversation', () => {
   assert.match(host, /'agent\/pre-step', async \(\{ agent, messages, turn, step \}, next\)/)
   assert.match(host, /turn !== 1 \|\| step !== 1/)
+})
+
+test('skips status inquiries, chit-chat, and unrelated Q&A when updating the summary', () => {
+  // A status inquiry never counts as progress, even with tool use and a long reply.
+  const inquiry = [
+    { type: 'turn/start', data: { turn: 1 } },
+    { type: 'user/message', data: { content: [{ type: 'text', text: '现在项目进展如何？' }] } },
+    { type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'bash', arguments: '{}' } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '当前已完成登录改造，正在做注册模块的接口联调。' }] } } },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  assert.equal(turnAdvancesRequirement(inquiry, 1), false)
+  // Chit-chat with no tools and a short reply is not progress.
+  const chat = [
+    { type: 'turn/start', data: { turn: 1 } },
+    { type: 'user/message', data: { content: [{ type: 'text', text: '好的，谢谢。' }] } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '不客气。' }] } } },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  assert.equal(turnAdvancesRequirement(chat, 1), false)
+  // Real work (tool use) advances the requirement regardless of reply length.
+  const work = [
+    { type: 'turn/start', data: { turn: 1 } },
+    { type: 'user/message', data: { content: [{ type: 'text', text: '请实现注册模块。' }] } },
+    { type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'apply_patch', arguments: '{}' } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '已完成。' }] } } },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  assert.equal(turnAdvancesRequirement(work, 1), true)
+  // A substantive analysis without tools also advances the requirement.
+  const analysis = [
+    { type: 'turn/start', data: { turn: 1 } },
+    { type: 'user/message', data: { content: [{ type: 'text', text: '分析一下登录改造的风险点。' }] } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '主要风险在于会话迁移会导致历史状态丢失，需要增加兼容层并补充回归用例，同时注意鉴权中间件的顺序调整，避免破坏现有接口的兼容性。' }] } } },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  assert.equal(turnAdvancesRequirement(analysis, 1), true)
 })
 
 test('keeps an auto-updated summary plus a manual notes pane and refreshes after a group conversation', () => {
