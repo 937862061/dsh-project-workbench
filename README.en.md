@@ -86,10 +86,12 @@ The host listens to `session/event` and, only after a turn that actually advance
 
 By default the digest is generated **deterministically, with rules (no model call)**: the host folds session events into turns (`collectTurns`), keeps only turns that actually advanced the requirement (`turnCountsAsProgress`), picks a **key sentence** per session for 需求/进展 (`condenseText`, skipping "好的/我先…" openers and detail lists), and `supplementGroupSummary` maintains the single-line `需求：… / 进展：…` digest in place. The whole digest stays within 240 characters; when over budget, whole sentences are dropped — never a mid-sentence cut, never an ellipsis.
 
+Every requirement group's memory pane has an **Auto / Manual toggle** on the summary tab: in manual mode the host never rewrites the summary after conversations (and does not auto-seed it) — you maintain it fully, yet it is still injected into the first conversation of each group session.
+
 A **toggle for LLM summary mode** is reserved in the plugin config (rule-based by default, for future improvement):
 
 - `summaryMode: "rule" | "llm"` (default `"rule"`): with `"llm"`, after a progress turn the configured model generates the `需求：… / 进展：…` digest from a dedicated prompt (`llmSummaryPrompt`);
-- `summaryModel: "provider/model"` (e.g. `"deepseek-official/deepseek-chat"`): the model used in LLM mode; when unset or the call fails, it falls back to the rule digest.
+- `summaryModel: "provider/model"` (e.g. `"deepseek-official/deepseek-chat"`): the model used in LLM mode; **when unset, the session's own active model is resolved automatically** (via the host `apiProxy` session models — the config system's own conversation model); on any failure or unavailability it falls back to the rule digest.
 
 Future improvements: ① let the model really rewrite/condense instead of rule extraction; ② async queue + retry for the LLM call; ③ configurable budget and prompt; ④ a "pin this digest" option so manual edits are not overwritten.
 

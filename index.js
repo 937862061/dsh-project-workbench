@@ -58,6 +58,7 @@ function normalizeGroup(value) {
     status: ['active', 'verify', 'complete'].includes(value.status) ? value.status : 'active',
     archivedAt: asTimestamp(value.archivedAt),
     sessionIds: Array.isArray(value.sessionIds) ? [...new Set(value.sessionIds.filter(id => typeof id === 'string' && id.trim()))] : [],
+    memoryMode: value.memoryMode === 'manual' ? 'manual' : 'auto',
     memory: {
       summary: asText(value.memory?.summary),
       notes: asText(value.memory?.notes),
@@ -389,20 +390,52 @@ function normalizeLlmSummary(text, maxChars) {
 }
 
 /**
+ * Resolve the model for LLM summary mode: an explicit `config.summaryModel`
+ * ("provider/model") wins; otherwise the session's own active model is read
+ * from the harness configuration system (apiProxy session models), so the
+ * summary uses the same conversation model. Returns undefined when neither is
+ * available.
+ * @param ctx - Cordis context with the apiProxy service.
+ * @param config - plugin config.
+ * @param sessionId - the session that just finished its turn.
+ * @returns "provider/model", or undefined.
+ */
+async function resolveSummaryModel(ctx, config, sessionId) {
+  const configured = config?.summaryModel
+  if (typeof configured === 'string' && configured.includes('/')) return configured
+  const apiProxy = ctx?.get?.('apiProxy')
+  const models = apiProxy?.sessions?.models
+  if (typeof models !== 'function' || typeof sessionId !== 'string') return undefined
+  try {
+    const response = await models({ rpcId: randomUUID(), payload: { sessionId } })
+    const current = response?.result?.value?.current
+    if (typeof current?.provider === 'string' && typeof current?.model === 'string') {
+      return `${current.provider}/${current.model}`
+    }
+  } catch {
+    // Model resolution is best-effort; the caller falls back to the rule digest.
+  }
+  return undefined
+}
+
+/**
  * LLM summary mode: ask the configured model to condense the group sessions
- * into the 需求/进展 digest. Returns undefined when the llm service or a
- * configured model is unavailable, or when the model returns nothing usable,
- * so the caller falls back to the rule-based digest.
+ * into the 需求/进展 digest. The model is the configured `summaryModel` or,
+ * when absent, the session's own active model from the harness config system.
+ * Returns undefined when the llm service or a model is unavailable, or when
+ * the model returns nothing usable, so the caller falls back to the rule
+ * digest.
  * @param ctx - Cordis context with the llm service.
  * @param config - plugin config (`summaryModel` = "provider/model").
  * @param groupName - the requirement group name.
  * @param sessionEventLists - the events array of each group session.
+ * @param sessionId - the session that just finished its turn.
  * @returns the model-generated digest, or undefined on any failure.
  */
-export async function summarizeWithLlm(ctx, config, groupName, sessionEventLists) {
+export async function summarizeWithLlm(ctx, config, groupName, sessionEventLists, sessionId) {
   const llm = ctx?.get?.('llm')
   if (llm === undefined || typeof llm.stream !== 'function') return undefined
-  const model = config?.summaryModel
+  const model = await resolveSummaryModel(ctx, config, sessionId)
   if (typeof model !== 'string') return undefined
   const slash = model.indexOf('/')
   if (slash <= 0 || slash === model.length - 1) return undefined
@@ -610,13 +643,13 @@ export function apply(ctx, config = {}) {
       let changed = false
       for (const project of Object.values(state.projects)) {
         for (const group of project.groups) {
-          if (group.archivedAt !== null || !group.sessionIds.includes(session.id)) continue
+          if (group.archivedAt !== null || group.memoryMode === 'manual' || !group.sessionIds.includes(session.id)) continue
           const events = group.sessionIds.map(id => eventsOf(id)).filter(Boolean)
           let next
           if (mode === 'llm') {
             // LLM mode is best-effort: any failure falls back to the rule digest.
             try {
-              next = await summarizeWithLlm(ctx, config, group.name, events)
+              next = await summarizeWithLlm(ctx, config, group.name, events, String(session.id))
             } catch (error) {
               ctx.logger.warn(`project-workbench: llm summary failed, falling back to rule mode: ${String(error)}`)
             }

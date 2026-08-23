@@ -34,7 +34,7 @@ window.__ModuleLoader__.load({
         createConversationFailed: '未能创建组内对话，请检查原生工作区后重试。',
         archiveFailed: (done, failed) => `已归档 ${done} 个对话；${failed} 个对话未能归档。需求组保持未归档，可再次尝试。`,
         archivedGroup: (name, count) => `已归档“${name}”及其 ${count} 个对话。`, renamedGroup: name => `已将需求组改名为“${name}”。`,
-        summary: '摘要', notes: '备注', memoryHintSummary: '摘要自动更新，并在组内每个会话的第一次对话时带入背景。', memoryHintNotes: '手动记录需要长期保留的信息；不会自动带入对话。', memoryPlaceholder: '记录当前需求的关键信息…',
+        summary: '摘要', notes: '备注', memoryModeLabel: '摘要更新方式', memoryModeAuto: '自动更新', memoryModeManual: '手动维护', memoryHintAuto: '自动更新：推进需求后自动刷新，并在组内每个会话的第一次对话时带入背景。', memoryHintManual: '手动维护：摘要由你维护，不会被自动更新覆盖。', memoryHintNotes: '手动记录需要长期保留的信息；不会自动带入对话。', memoryPlaceholder: '记录当前需求的关键信息…',
         copyLayer: '复制', copied: '已复制', editLayer: '编辑', doneEditing: '完成', backToWorkbench: '返回工作台', justNow: '刚刚', minutesAgo: count => `${count}分钟`, hoursAgo: count => `${count}小时`, daysAgo: count => `${count}天`, monthsAgo: count => `${count}个月`, yearsAgo: count => `${count}年`,
         removeFromGroup: '移出需求组', removedFromGroup: name => `已将“${name}”移出需求组，可添加到其他需求组。`,
       },
@@ -56,7 +56,7 @@ window.__ModuleLoader__.load({
         createConversationFailed: 'Could not create a group conversation. Check the native workspace and try again.',
         archiveFailed: (done, failed) => `Archived ${done} conversation${done === 1 ? '' : 's'}; ${failed} could not be archived. The requirement group remains available to retry.`,
         archivedGroup: (name, count) => `Archived “${name}” and its ${count} conversation${count === 1 ? '' : 's'}.`, renamedGroup: name => `Renamed the requirement group to “${name}”.`,
-        summary: 'Summary', notes: 'Notes', memoryHintSummary: 'The summary refreshes automatically and is carried into the first conversation of each group session.', memoryHintNotes: 'Manually maintained information that is never carried into conversations.', memoryPlaceholder: 'Record the important details for this requirement…',
+        summary: 'Summary', notes: 'Notes', memoryModeLabel: 'Summary mode', memoryModeAuto: 'Auto', memoryModeManual: 'Manual', memoryHintAuto: 'Auto: refreshes after progress and is carried into the first conversation of each group session.', memoryHintManual: 'Manual: you maintain the summary; auto-updates never overwrite it.', memoryHintNotes: 'Manually maintained information that is never carried into conversations.', memoryPlaceholder: 'Record the important details for this requirement…',
         copyLayer: 'Copy', copied: 'Copied', editLayer: 'Edit', doneEditing: 'Done', backToWorkbench: 'Back to workbench', justNow: 'now', minutesAgo: count => `${count}min`, hoursAgo: count => `${count}h`, daysAgo: count => `${count}d`, monthsAgo: count => `${count}mo`, yearsAgo: count => `${count}y`,
         removeFromGroup: 'Remove from group', removedFromGroup: name => `Removed “${name}” from the group; it can be added to another group.`,
       },
@@ -117,6 +117,7 @@ window.__ModuleLoader__.load({
               status: STATUS[group.status] === undefined ? 'active' : group.status,
               archivedAt: Number.isFinite(group.archivedAt) ? group.archivedAt : null,
               sessionIds: Array.isArray(group.sessionIds) ? group.sessionIds.filter(id => typeof id === 'string') : [],
+              memoryMode: group.memoryMode === 'manual' ? 'manual' : 'auto',
               memory: {
                 summary: typeof group.memory?.summary === 'string' ? group.memory.summary : '',
                 notes: typeof group.memory?.notes === 'string' ? group.memory.notes : '',
@@ -229,7 +230,7 @@ window.__ModuleLoader__.load({
       style.textContent += `
         /* Formatted memory display: labeled 需求/进展 rows for the summary and
            lightweight markdown for notes. */
-        .pw-memoryRich{display:grid;gap:6px;flex:1;min-height:0;overflow:auto;line-height:1.6;color:var(--dsw-alias-text-l1)}.pw-memRow{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--pw-border);border-radius:8px;background:var(--dsw-alias-bg-base)}.pw-memLabel{flex:none;margin-top:1px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--pw-accent) 12%,transparent);color:var(--pw-accent);font-size:11px;font-weight:700;line-height:18px}.pw-memContent{min-width:0;flex:1;overflow-wrap:anywhere;white-space:pre-wrap}.pw-memPara{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.pw-memPara.pw-memEmpty{color:var(--pw-muted)}.pw-memHeading{margin:2px 0;font-weight:700}.pw-memH1{font-size:15px}.pw-memH2{font-size:14px}.pw-memH3{font-size:13px}.pw-memList{margin:0;padding-left:18px}.pw-memList li{margin:2px 0}.pw-memCode{overflow:auto;padding:8px 10px;border:1px solid var(--pw-border);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-text-l1);font-family:var(--dsh-font-mono,monospace);font-size:12px;line-height:1.5;white-space:pre}.pw-memoryRich code{font-family:var(--dsh-font-mono,monospace);font-size:12px;background:var(--dsw-alias-button-floating-fill);padding:1px 4px;border-radius:4px}.pw-memoryRich strong{font-weight:700}.pw-memoryRich em{font-style:italic}.pw-memoryHint{flex:none;line-height:1.55}.pw-memoryActions{display:flex;flex:none;gap:8px;margin-top:12px}.pw-memoryActions .pw-copy,.pw-memoryActions .pw-edit,.pw-memAction{flex:1;min-width:0;height:38px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid var(--pw-border);border-radius:9px;font:inherit;font-size:13px;font-weight:600;line-height:1;cursor:pointer;transition:background .16s ease;background:transparent;color:var(--dsw-alias-text-l2)}.pw-memAction:hover{background:var(--dsw-alias-button-floating-hover);color:var(--dsw-alias-text-l1)}
+        .pw-memoryRich{display:grid;gap:6px;flex:1;min-height:0;overflow:auto;line-height:1.6;color:var(--dsw-alias-text-l1)}.pw-memRow{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--pw-border);border-radius:8px;background:var(--dsw-alias-bg-base)}.pw-memLabel{flex:none;margin-top:1px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--pw-accent) 12%,transparent);color:var(--pw-accent);font-size:11px;font-weight:700;line-height:18px}.pw-memContent{min-width:0;flex:1;overflow-wrap:anywhere;white-space:pre-wrap}.pw-memPara{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.pw-memPara.pw-memEmpty{color:var(--pw-muted)}.pw-memHeading{margin:2px 0;font-weight:700}.pw-memH1{font-size:15px}.pw-memH2{font-size:14px}.pw-memH3{font-size:13px}.pw-memList{margin:0;padding-left:18px}.pw-memList li{margin:2px 0}.pw-memCode{overflow:auto;padding:8px 10px;border:1px solid var(--pw-border);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-text-l1);font-family:var(--dsh-font-mono,monospace);font-size:12px;line-height:1.5;white-space:pre}.pw-memoryRich code{font-family:var(--dsh-font-mono,monospace);font-size:12px;background:var(--dsw-alias-button-floating-fill);padding:1px 4px;border-radius:4px}.pw-memoryRich strong{font-weight:700}.pw-memoryRich em{font-style:italic}.pw-memoryHint{flex:none;line-height:1.55}.pw-memoryActions{display:flex;flex:none;gap:8px;margin-top:12px}.pw-memoryActions .pw-copy,.pw-memoryActions .pw-edit,.pw-memAction{flex:1;min-width:0;height:38px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid var(--pw-border);border-radius:9px;font:inherit;font-size:13px;font-weight:600;line-height:1;cursor:pointer;transition:background .16s ease;background:transparent;color:var(--dsw-alias-text-l2)}.pw-memAction:hover{background:var(--dsw-alias-button-floating-hover);color:var(--dsw-alias-text-l1)}.pw-memoryMode{display:flex;flex:none;gap:4px;padding:2px;border:1px solid var(--pw-border);border-radius:9px;background:var(--dsw-alias-bg-base)}.pw-memoryModeChoice{flex:1;min-width:0;height:28px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:var(--pw-muted);font:inherit;font-size:12px;font-weight:600;cursor:pointer}.pw-memoryModeChoice:hover{color:var(--dsw-alias-text-l1)}.pw-memoryModeChoice[data-active="true"]{background:var(--dsw-alias-button-floating-hover);color:var(--dsw-alias-text-l1)}
       `
       document.head.appendChild(style)
     }
@@ -441,7 +442,7 @@ window.__ModuleLoader__.load({
         if (!name) return
         const current = dataRef.current
         const project = projectOf(current, workspaceId)
-        const group = { id: makeId('group'), name, status: 'active', archivedAt: null, sessionIds: [], memory: { summary: '', notes: '' } }
+        const group = { id: makeId('group'), name, status: 'active', archivedAt: null, sessionIds: [], memoryMode: 'auto', memory: { summary: '', notes: '' } }
         update(writeProject(current, workspaceId, { groups: [...project.groups, group] }))
         setGroupId(group.id)
         setStatusFilter(undefined)
@@ -480,7 +481,7 @@ window.__ModuleLoader__.load({
       // seed uses the same structured 需求： line the host maintains, so later
       // auto-updates refresh it instead of duplicating it.
       const seedMemoryFromSession = async (group, sessionId) => {
-        if (group === undefined || group.memory.summary.trim()) return
+        if (group === undefined || group.memoryMode === 'manual' || group.memory.summary.trim()) return
         try {
           const response = await window.fetch(
             `${SESSION_SUMMARY_ENDPOINT}?sessionId=${encodeURIComponent(sessionId)}`,
@@ -845,7 +846,10 @@ window.__ModuleLoader__.load({
           onClick: () => { void createSession() },
         }, creatingSession ? copy.creatingConversation : copy.createConversation)),
         memoryOpen ? h(MemoryPane, {
-          memory, layer: memoryLayer, setLayer: setMemoryLayer, onClose: () => setMemoryOpen(false), onChange: updateMemory, copy,
+          memory, memoryMode: selectedGroup?.memoryMode ?? 'auto', onMemoryModeChange: (mode) => {
+            if (selectedGroup === undefined) return
+            updateGroup(selectedGroup.id, current => ({ ...current, memoryMode: mode }))
+          }, layer: memoryLayer, setLayer: setMemoryLayer, onClose: () => setMemoryOpen(false), onChange: updateMemory, copy,
         }) : null)
     }
 
@@ -980,7 +984,7 @@ window.__ModuleLoader__.load({
       return nodes
     }
 
-    function MemoryPane({ memory, layer, setLayer, onClose, onChange, copy }) {
+    function MemoryPane({ memory, memoryMode, onMemoryModeChange, layer, setLayer, onClose, onChange, copy }) {
       const [copied, setCopied] = useState(false)
       const [editing, setEditing] = useState(false)
       const value = memory[layer] ?? ''
@@ -1001,7 +1005,14 @@ window.__ModuleLoader__.load({
           'aria-selected': layer === key, onClick: () => { setLayer(key); setEditing(false) },
         }, copy[key]))),
         h('div', { className: 'pw-memoryBody' },
-          h('p', { className: 'pw-memoryHint' }, layer === 'summary' ? copy.memoryHintSummary : copy.memoryHintNotes),
+          layer === 'summary' ? h('div', { className: 'pw-memoryMode', role: 'group', 'aria-label': copy.memoryModeLabel },
+            ['auto', 'manual'].map(mode => h('button', {
+              key: mode, type: 'button', className: 'pw-memoryModeChoice', 'data-active': memoryMode === mode,
+              'aria-pressed': memoryMode === mode, onClick: () => onMemoryModeChange(mode),
+            }, mode === 'auto' ? copy.memoryModeAuto : copy.memoryModeManual))) : null,
+          h('p', { className: 'pw-memoryHint' }, layer === 'summary'
+            ? (memoryMode === 'manual' ? copy.memoryHintManual : copy.memoryHintAuto)
+            : copy.memoryHintNotes),
           editing
             ? h('textarea', {
               className: 'pw-textarea', value, placeholder: copy.memoryPlaceholder, autoFocus: true,

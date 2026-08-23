@@ -328,7 +328,9 @@ test('regenerates group memory after each turn and persists it without touching 
   assert.match(host, /event\?\.type !== 'turn\/end'/)
   assert.match(host, /if \(!turnAdvancesRequirement\(session\.events, event\.data\?\.turn\)\) return/)
   assert.match(host, /summaryModeOf\(config\)/)
-  assert.match(host, /summarizeWithLlm\(ctx, config, group\.name, events\)/)
+  assert.match(host, /group\.memoryMode === 'manual' \|\| !group\.sessionIds\.includes\(session\.id\)\) continue/)
+  assert.match(host, /resolveSummaryModel\(/)
+  assert.match(host, /summarizeWithLlm\(ctx, config, group\.name, events, String\(session\.id\)\)/)
   assert.match(host, /supplementGroupSummary\(/)
   assert.match(host, /\{ \.\.\.group\.memory, summary: next \}/)
   assert.match(host, /writeState\(filePath, state\)/)
@@ -426,6 +428,34 @@ test('LLM summary: builds a bounded prompt and normalizes the model digest', asy
     ],
   ])
   assert.equal(digest, '需求：这是需求背景。\n进展：改造已完成并通过测试。')
+})
+
+test('LLM summary: resolves the active model from the harness config system when none is configured', async () => {
+  const llm = { stream: async function* () { yield { delta: { content: '需求：改造登录。\n进展：已完成并通过测试。' } } } }
+  const apiProxy = {
+    sessions: {
+      models: async () => ({ result: { value: { current: { provider: 'deepseek-official', model: 'deepseek-chat' } } } }),
+    },
+  }
+  const ctx = { get: (name) => name === 'llm' ? llm : name === 'apiProxy' ? apiProxy : undefined }
+  const digest = await summarizeWithLlm(ctx, {}, '登录重构', [
+    [
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { content: [{ type: 'text', text: '改造登录模块。' }] } },
+      { type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'apply_patch', arguments: '{}' } },
+      { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '已完成改造并通过测试。' }] } } },
+      { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+    ],
+  ], 'session-1')
+  assert.equal(digest, '需求：改造登录。\n进展：已完成并通过测试。')
+})
+
+test('adds an auto/manual toggle to the group memory pane', () => {
+  assert.match(client, /memoryModeAuto: '自动更新'/)
+  assert.match(client, /memoryModeManual: '手动维护'/)
+  assert.match(client, /onMemoryModeChange\(mode\)/)
+  assert.match(client, /group\.memoryMode === 'manual' \|\| group\.memory\.summary\.trim\(\)\) return/)
+  assert.match(client, /memoryMode: group\.memoryMode === 'manual' \? 'manual' : 'auto'/)
 })
 
 test('carries the group summary only into a session first conversation', () => {
