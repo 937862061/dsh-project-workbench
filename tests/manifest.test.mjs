@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { firstUserMessageSummary, memoryMessageForSession, normalizeState } from '../index.js'
+import { deriveGroupSummary, firstUserMessageSummary, memoryMessageForSession, normalizeState } from '../index.js'
 
 const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
@@ -61,7 +61,7 @@ test('stacks the footer column so the workbench, plugin panel, and Settings each
   assert.match(client, /id: 'project-workbench',\n\s*order: 20/)
 })
 
-test('persists group memory in the local host and keeps progressive layers in the browser', () => {
+test('persists group memory in the local host and keeps a single auto-updated summary in the browser', () => {
   assert.match(client, /localStorage/)
   assert.match(client, /project-workbench\/state/)
   assert.match(client, /copyLayer: '复制'/)
@@ -285,4 +285,45 @@ test('derives an initial summary from the first user message only', () => {
   const truncated = firstUserMessageSummary({ events: [{ type: 'user/message', data: { content: [{ type: 'text', text: longText }] } }] })
   assert.ok(truncated.length < longText.length)
   assert.match(truncated, /…$/)
+})
+
+test('auto-updates the group summary from every session: opening request plus latest reply', () => {
+  const events = [
+    { type: 'session/created', data: {} },
+    { type: 'user/message', data: { content: [{ type: 'text', text: '登录模块重构的需求背景。' }] } },
+    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '已梳理现状。' }] } } },
+    { type: 'user/message', data: { content: [{ type: 'text', text: '继续。' }] } },
+    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '已完成登录改造并通过测试。' }] } } },
+  ]
+  const summary = deriveGroupSummary([events])
+  assert.match(summary, /需求：登录模块重构的需求背景。/)
+  // Only the latest assistant reply becomes the progress line.
+  assert.match(summary, /进展：已完成登录改造并通过测试。/)
+  assert.doesNotMatch(summary, /已梳理现状/)
+  // A group without any user message has no summary.
+  assert.equal(deriveGroupSummary([[]]), '')
+  assert.equal(deriveGroupSummary([null, 'x']), '')
+  // The composed summary is capped, never a raw unbounded log.
+  const long = deriveGroupSummary([[
+    { type: 'user/message', data: { content: [{ type: 'text', text: '开'.repeat(2000) }] } },
+  ]])
+  assert.ok(long.length <= 600)
+})
+
+test('regenerates group memory after each turn and persists it', () => {
+  assert.match(host, /ctx\.on\('session\/event', \(session, event\) =>/)
+  assert.match(host, /event\?\.type !== 'turn\/end'/)
+  assert.match(host, /deriveGroupSummary\(/)
+  assert.match(host, /writeState\(filePath, state\)/)
+})
+
+test('keeps a single auto-updated summary pane and refreshes it after a group conversation', () => {
+  assert.match(client, /memoryHintSummary/)
+  assert.doesNotMatch(client, /changes: '改动点'/)
+  assert.doesNotMatch(client, /evidence: '证据'/)
+  assert.doesNotMatch(client, /LAYERS/)
+  assert.match(client, /onChange: event => onChange\('summary', event.target.value\)/)
+  // The pane re-pulls the host state once a group session finishes running.
+  assert.match(client, /const runningSessionIds = useMemo/)
+  assert.match(client, /loadRemoteData\(\)\.then\(remote =>/)
 })

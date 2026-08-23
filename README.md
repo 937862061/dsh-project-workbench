@@ -25,7 +25,7 @@
 
 **管对话**：每个对话右侧的「⋯」可以重命名、分叉（在最后一步继续开新线）、归档，或移出当前组（方便换到别的组）。对话运行时，行首会有和原生侧边栏一致的动态指示。
 
-**记记忆**：每个组有「摘要 / 改动点 / 证据」三层备忘。摘要会自动带进组内对话的下一次请求，模型不用你重新解释背景；改动点和证据按需查看、复制。
+**记记忆**：每个组维护一份自动更新的摘要。每次对话结束后，系统会根据组内会话内容重新生成摘要（需求 + 最新进展），并自动带进组内对话的下一次请求，模型不用你重新解释背景；你也可以手动修改摘要。
 
 **收尾**：需求做完直接归档需求组，组内对话会一并归档。
 
@@ -35,9 +35,9 @@
 
 ![项目选择、需求组与组内对话](docs/images/project-workbench-overview.png)
 
-### 渐进式组记忆
+### 自动更新的组记忆
 
-![组记忆的摘要、改动点和证据层](docs/images/project-workbench-memory.png)
+![组记忆的自动摘要](docs/images/project-workbench-memory.png)
 
 ### 折叠状态
 
@@ -66,7 +66,7 @@ pnpm dsh --profile web
 - 浏览器半（`client.js`，`window.__ModuleLoader__` bundle）注册两个插槽：
   - `sidebar.footer.action`（order 20）：侧边栏 footer 的“项目工作台”入口按钮，与设置、插件面板按钮样式统一；
   - `shell.overlay`：工作台面板本体（全高 320px 列），通过测量 overlay 前的兄弟列定位在原生侧边栏右侧，并在中间对话列预留同宽空间。
-- 宿主半（`index.js`）通过 `webServer` 注册本地路由，并在 `agent/pre-step` 挂载摘要注入。
+- 宿主半（`index.js`）通过 `webServer` 注册本地路由、监听 `session/event` 在每次对话后自动更新组摘要，并在 `agent/pre-step` 挂载摘要注入。
 
 **宿主路由**
 
@@ -76,11 +76,11 @@ pnpm dsh --profile web
 
 **数据模型**
 
-状态结构为 `projects[workspaceId].groups[]`，每个需求组包含：`id`、`name`、`status`（进行中/待验证/已完成）、`archivedAt`、`sessionIds`、`memory { summary, changes, evidence }`。浏览器本地存储仅作离线缓存与旧数据迁移来源。
+状态结构为 `projects[workspaceId].groups[]`，每个需求组包含：`id`、`name`、`status`（进行中/待验证/已完成）、`archivedAt`、`sessionIds`、`memory { summary }`。浏览器本地存储仅作离线缓存与旧数据迁移来源。
 
-**组记忆注入**
+**组记忆自动更新与注入**
 
-`agent/pre-step` 在组内会话的第一步模型请求前，把当前组摘要作为带来源标识的上下文消息（`[project-workbench-memory group=… revision=…]`）加入请求；同一 revision 不会重复注入，摘要更新后下次请求自动带入新版本。
+宿主端监听 `session/event`，在组内会话每次对话结束（`turn/end`）后，根据组内会话内容重新生成摘要（每个会话的首条需求 + 最新回复），并持久化到 `state.json`。`agent/pre-step` 在组内会话的第一步模型请求前，把当前组摘要作为带来源标识的上下文消息（`[project-workbench-memory group=… revision=…]`）加入请求；同一 revision 不会重复注入，摘要更新后下次请求自动带入新版本。
 
 **会话行为**
 

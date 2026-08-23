@@ -25,7 +25,7 @@ Project Workbench is a DSH sidebar plugin that groups the conversations of one r
 
 **Manage chats**: each chat's "⋯" menu lets you rename, fork (continue from the last step on a new line), archive, or remove it from the group (handy for moving it to another group). While a chat is running, its row shows the same live indicator as the native sidebar.
 
-**Take notes**: every group has three memory layers — summary / changes / evidence. The summary is carried into the group's next request automatically, so the model already knows the background; changes and evidence stay available on demand for viewing or copying.
+**Take notes**: every group keeps a single, auto-updated summary. After each conversation the plugin regenerates it from the group sessions (each session's opening request plus its latest reply) and carries it into the group's next request automatically, so the model already knows the background; you can also edit the summary manually.
 
 **Wrap up**: when the requirement is done, archive the group and its chats go with it.
 
@@ -35,9 +35,9 @@ Project Workbench is a DSH sidebar plugin that groups the conversations of one r
 
 ![Project picker, requirement groups, and group conversations](docs/images/project-workbench-overview.en.png)
 
-### Progressive group memory
+### Auto-updated group memory
 
-![Summary, changes, and evidence layers for group memory](docs/images/project-workbench-memory.en.png)
+![Auto-updated summary for group memory](docs/images/project-workbench-memory.en.png)
 
 ### Collapsed state
 
@@ -66,7 +66,7 @@ The plugin has a browser half and a host half, integrated through public Cordis 
 - The browser half (`client.js`, a `window.__ModuleLoader__` bundle) registers two slots:
   - `sidebar.footer.action` (order 20): the "Project Workbench" entry button in the sidebar footer, styled identically to the Settings and plugin-panel buttons;
   - `shell.overlay`: the workbench panel itself (a full-height 320px column), positioned beside the native sidebar by measuring the column siblings preceding the overlay, with matching space reserved in the center conversation column.
-- The host half (`index.js`) registers local routes through `webServer` and attaches the summary injection on `agent/pre-step`.
+- The host half (`index.js`) registers local routes through `webServer`, listens to `session/event` to refresh the group summary after every conversation, and attaches the summary injection on `agent/pre-step`.
 
 **Host routes**
 
@@ -76,11 +76,11 @@ The plugin has a browser half and a host half, integrated through public Cordis 
 
 **Data model**
 
-State is shaped as `projects[workspaceId].groups[]`; each requirement group carries `id`, `name`, `status` (in progress / review / completed), `archivedAt`, `sessionIds`, and `memory { summary, changes, evidence }`. Browser storage is only an offline cache and migration source for older data.
+State is shaped as `projects[workspaceId].groups[]`; each requirement group carries `id`, `name`, `status` (in progress / review / completed), `archivedAt`, `sessionIds`, and `memory { summary }`. Browser storage is only an offline cache and migration source for older data.
 
-**Group-memory injection**
+**Auto-updated group memory and injection**
 
-`agent/pre-step` adds the current group summary to the first model step of a group conversation as a source-attributed context message (`[project-workbench-memory group=… revision=…]`). The same revision is never injected twice; an updated summary is carried in on the next request.
+The host listens to `session/event` and, after every finished turn (`turn/end`) in a group conversation, regenerates the group summary from the group sessions (each session's opening request plus its latest reply) and persists it to `state.json`. `agent/pre-step` then adds the current summary to the first model step of a group conversation as a source-attributed context message (`[project-workbench-memory group=… revision=…]`). The same revision is never injected twice; an updated summary is carried in on the next request.
 
 **Conversation behavior**
 

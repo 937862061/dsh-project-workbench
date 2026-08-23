@@ -19,6 +19,10 @@ const MAX_REQUEST_BODY_BYTES = 1_000_000
 const MEMORY_SOURCE = 'project-workbench'
 /** Longest auto-seeded summary; longer opening requests are truncated with an ellipsis. */
 const SUMMARY_MAX_CHARS = 240
+/** Hard cap for the composed, auto-maintained group summary. */
+const GROUP_SUMMARY_MAX_CHARS = 600
+/** Per-session excerpt cap inside the composed group summary. */
+const GROUP_SUMMARY_EXCERPT_CHARS = 120
 
 /**
  * Create an empty durable workbench state.
@@ -46,8 +50,6 @@ function normalizeGroup(value) {
     sessionIds: Array.isArray(value.sessionIds) ? [...new Set(value.sessionIds.filter(id => typeof id === 'string' && id.trim()))] : [],
     memory: {
       summary: asText(value.memory?.summary),
-      changes: asText(value.memory?.changes),
-      evidence: asText(value.memory?.evidence),
     },
   }
 }
@@ -124,6 +126,46 @@ export function firstUserMessageSummary(session, maxChars = SUMMARY_MAX_CHARS) {
   return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`
 }
 
+/**
+ * Return the latest non-empty assistant text reply in a session, capped.
+ * @param events - session events.
+ * @param maxChars - hard cap; longer texts are truncated with an ellipsis.
+ * @returns the latest assistant text, or '' when there is none.
+ */
+function lastAssistantMessageText(events, maxChars = GROUP_SUMMARY_EXCERPT_CHARS) {
+  let text = ''
+  for (const event of events) {
+    if (event?.type !== 'assistant/message') continue
+    const next = messageText(event.data?.message).trim()
+    if (next) text = next
+  }
+  if (!text) return ''
+  return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`
+}
+
+/**
+ * Compose the auto-maintained group summary from the group's session
+ * transcripts: every session's opening request (需求) and its latest assistant
+ * reply (进展). Rule-based, so it never invents content; capped to keep the
+ * injected context compact.
+ * @param sessionEventLists - the events array of each group session.
+ * @param maxChars - hard cap for the composed text.
+ * @returns the composed summary, or '' when no session has an opening request.
+ */
+export function deriveGroupSummary(sessionEventLists, maxChars = GROUP_SUMMARY_MAX_CHARS) {
+  const lines = []
+  for (const events of sessionEventLists) {
+    if (!Array.isArray(events)) continue
+    const requirement = firstUserMessageSummary({ events }, GROUP_SUMMARY_EXCERPT_CHARS)
+    if (!requirement) continue
+    lines.push(`需求：${requirement}`)
+    lines.push(`进展：${lastAssistantMessageText(events) || '（尚无回复）'}`)
+  }
+  if (lines.length === 0) return ''
+  const text = lines.join('\n')
+  return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`
+}
+
 function createContextMessage(text) {
   return Object.freeze({
     id: randomUUID(),
@@ -135,7 +177,7 @@ function createContextMessage(text) {
 
 /**
  * Return the automatic, summary-level context for one active group session.
- * The detailed change and evidence layers intentionally remain progressive disclosure.
+ * The single auto-maintained summary enters the request once per revision.
  * @param state - current normalized workbench state.
  * @param sessionId - native session identifier.
  * @param existingMessages - messages already visible in this session or entering this step.
@@ -281,6 +323,37 @@ export function apply(ctx) {
         sendJson(res, 200, { summary: firstUserMessageSummary(agent?.session) })
       },
     }), 'project-workbench: session-summary route')
+  })
+
+  // Auto-maintained group memory: after every turn in a group session,
+  // regenerate the group summary from the group's real conversation content
+  // (opening requests plus latest replies) and persist it, so the next request
+  // in any group session carries the freshest background. Best-effort: a
+  // failure must never break the session loop.
+  ctx.on('session/event', (session, event) => {
+    try {
+      if (event?.type !== 'turn/end') return
+      const agents = ctx.get('agents')
+      const eventsOf = (sessionId) => {
+        const agent = agents === undefined ? undefined : agents.get(sessionId)
+        return agent?.session !== undefined && Array.isArray(agent.session.events)
+          ? agent.session.events
+          : undefined
+      }
+      let changed = false
+      for (const project of Object.values(state.projects)) {
+        for (const group of project.groups) {
+          if (group.archivedAt !== null || !group.sessionIds.includes(session.id)) continue
+          const next = deriveGroupSummary(group.sessionIds.map(id => eventsOf(id)).filter(Boolean))
+          if (next === group.memory.summary) continue
+          group.memory = { summary: next }
+          changed = true
+        }
+      }
+      if (changed) writeState(filePath, state)
+    } catch (error) {
+      ctx.logger.warn(`project-workbench: group memory update failed: ${String(error)}`)
+    }
   })
 
   ctx.on('agent/pre-step', async ({ agent, messages, step }, next) => {
