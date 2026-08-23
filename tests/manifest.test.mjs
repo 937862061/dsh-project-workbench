@@ -450,6 +450,27 @@ test('condenses the progress note to a single key sentence', () => {
   assert.doesNotMatch(summary, /…$/)
 })
 
+test('limits the summary at generation time using complete sentences only', () => {
+  const longSentence = '这是一段非常长的需求背景说明文字，涉及大量细节和约束条件。'
+  const previous = `需求：${longSentence.repeat(12)}\n进展：旧进展。`
+  const progressTurn = [
+    { type: 'turn/start', data: { turn: 1 } },
+    { type: 'user/message', data: { content: [{ type: 'text', text: '继续实现。' }] } },
+    { type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'apply_patch', arguments: '{}' } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '新进展完成。' }] } } },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  const updated = supplementGroupSummary(previous, [], progressTurn)
+  // The whole summary stays within the budget and is never cut with "…".
+  assert.ok(updated.length <= 240)
+  assert.doesNotMatch(updated, /…/)
+  // The 进展 line is refreshed; the over-long requirement keeps only leading
+  // complete sentences (trailing ones are dropped whole, never split).
+  assert.match(updated, /进展：新进展完成。/)
+  assert.match(updated, /需求：这是一段非常长的需求背景说明文字，涉及大量细节和约束条件。/)
+  assert.ok(updated.indexOf(longSentence.repeat(12)) < 0)
+})
+
 test('keeps an auto-updated summary plus a manual notes pane and refreshes after a group conversation', () => {
   assert.match(client, /const LAYERS = \['summary', 'notes'\]/)
   assert.match(client, /notes: '备注'/)

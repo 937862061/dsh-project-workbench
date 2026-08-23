@@ -23,6 +23,10 @@ const PROGRESS_REPLY_MIN_CHARS = 60
 const PROGRESS_SENTENCE_MIN_CHARS = 10
 /** Acknowledgment openers that never carry progress. */
 const ACK_OPENER = /^(好的|好，|明白了|收到|嗯，|让我先|我先)/
+/** Total character budget for the generated group summary (需求 + 进展). */
+const SUMMARY_MAX_CHARS = 240
+/** Per-line sentence budget used while composing each 需求/进展 line. */
+const SUMMARY_LINE_MAX_CHARS = 140
 /**
  * Request phrases that ask about the project instead of doing work: status
  * inquiries, summaries, and overviews never refresh the summary. Best-effort
@@ -162,19 +166,47 @@ function collectTurns(events) {
 }
 
 /**
- * Reduce a note to its key sentence: collapse whitespace to one line and
- * keep the first substantive sentence, skipping short acknowledgments, so
- * the summary stays compact and never lists details. The key sentence is
- * kept complete — never cut with an ellipsis. Never invents content.
+ * Reduce a note to its key sentence: collapse whitespace to one line, skip
+ * short acknowledgments, and keep a substantive sentence that fits the line
+ * budget — or, when no sentence fits, the first substantive one, complete.
+ * The summary stays compact, lists no details, and is never cut with an
+ * ellipsis. Never invents content.
  * @param text - the raw note text.
+ * @param maxChars - per-line character budget.
  * @returns the complete single-line key sentence, or '' when empty.
  */
-function condenseText(text) {
+function condenseText(text, maxChars = SUMMARY_LINE_MAX_CHARS) {
   const singleLine = String(text ?? '').replace(/\s+/g, ' ').trim()
   if (!singleLine) return ''
   const sentences = singleLine.split(/(?<=[。！？!?])/).map(part => part.trim()).filter(Boolean)
-  return sentences.find(part => part.length >= PROGRESS_SENTENCE_MIN_CHARS && !ACK_OPENER.test(part))
-    ?? sentences[0] ?? ''
+  const substantive = sentences.filter(part => part.length >= PROGRESS_SENTENCE_MIN_CHARS && !ACK_OPENER.test(part))
+  return substantive.find(part => part.length <= maxChars)
+    ?? substantive[0]
+    ?? sentences[0]
+    ?? ''
+}
+
+/**
+ * Fit the composed summary into the total budget by dropping whole trailing
+ * sentences from the longest line — never cutting mid-sentence and never
+ * appending an ellipsis. A single sentence longer than the budget stays
+ * complete, so the budget is a soft cap over complete sentences.
+ * @param text - the composed summary.
+ * @param maxChars - total character budget.
+ * @returns the trimmed summary.
+ */
+function trimToBudget(text, maxChars) {
+  let current = text
+  let guard = 0
+  while (current.length > maxChars && guard++ < 8) {
+    const lines = current.split('\n')
+    const longestIndex = lines.reduce((best, line, index) => line.length > lines[best].length ? index : best, 0)
+    const sentences = lines[longestIndex].match(/[^。！？!?]+[。！？!?]|[^。！？!?]+$/g) ?? []
+    if (sentences.length <= 1) break
+    lines[longestIndex] = sentences.slice(0, -1).join('')
+    current = lines.join('\n')
+  }
+  return current
 }
 
 /**
@@ -266,7 +298,7 @@ export function supplementGroupSummary(previous, sessionEventLists, turnSessionE
   const lines = []
   if (requirement) lines.push(`需求：${requirement}`)
   lines.push(`进展：${progress || '（尚无回复）'}`)
-  return lines.join('\n')
+  return trimToBudget(lines.join('\n'), SUMMARY_MAX_CHARS)
 }
 
 /**
@@ -433,7 +465,7 @@ export function apply(ctx) {
         }
         const agents = ctx.get('agents')
         const agent = agents === undefined ? undefined : agents.get(sessionId)
-        sendJson(res, 200, { summary: firstUserMessageSummary(agent?.session) })
+        sendJson(res, 200, { summary: condenseText(firstUserMessageSummary(agent?.session)) })
       },
     }), 'project-workbench: session-summary route')
   })
