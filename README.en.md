@@ -9,6 +9,20 @@ For the design and product boundary, see [docs/design.md](docs/design.md).
 
 Project Workbench is a local DeepSeek Harness Web bundle that adds a full-height workbench column beside the existing sidebar. It groups native conversations as `project → requirement group → conversation` without replacing the sidebar, conversation view, or composer.
 
+## Screenshots
+
+### Projects and requirement groups
+
+![Project picker, requirement groups, and group conversations](docs/images/project-workbench-overview.en.png)
+
+### Progressive group memory
+
+![Summary, changes, and evidence layers for group memory](docs/images/project-workbench-memory.en.png)
+
+### Collapsed state
+
+![Collapsed Project Workbench entry](docs/images/project-workbench-collapsed.en.png)
+
 ## Install
 
 The plugin requires a profile that includes `@deepseek-ai/dsh-web-app`.
@@ -22,7 +36,7 @@ The profile loads this bundle after its existing Web bundle. The browser discove
 
 ## Features
 
-- The workbench occupies its own column to the right of the native sidebar and reserves the same width in the center conversation column. The native sidebar, workspace list, and conversation list remain visible and usable. Its header only has a collapse control; when collapsed, it becomes a narrow vertical tab.
+- The workbench occupies its own column to the right of the native sidebar and reserves the same width in the center conversation column. The native sidebar, workspace list, and conversation list remain visible and usable. The Project Workbench entry above Settings remains available; it has an active state while expanded and toggles the workbench when selected.
 - The project selector reads existing native workspaces through a keyboard-operable workbench menu. A project can contain multiple requirement groups, each with its own status, group-to-session links, and three memory layers persisted in the local DSH data directory; browser storage is an offline cache and migration source for older data.
 - The plus button in the requirement-group heading expands an in-workbench name field rather than a browser prompt. The edit button at the end of each requirement group can rename the group, control its status, or archive it. Archiving has an in-workbench confirmation, first archives its native conversations, and then hides the requirement group. Creation, attachment, and archive failures are shown in the panel with a recovery path.
 - Labels follow the current DSH interface language automatically; changing that language does not require a plugin restart.
