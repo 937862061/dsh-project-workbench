@@ -9,6 +9,19 @@ For the design and product boundary, see [docs/design.md](docs/design.md).
 
 Project Workbench is a local DeepSeek Harness Web bundle that adds a full-height workbench column beside the existing sidebar. It groups native conversations as `project → requirement group → conversation` without replacing the sidebar, conversation view, or composer.
 
+## Problems addressed
+
+- One development requirement often needs separate conversations for analysis, implementation, and verification, but native conversations do not share its context. Switching conversations therefore repeats the work of establishing background and changes.
+- The native sidebar organizes conversations by workspace and time, making a requirement's status, related conversations, and remaining work difficult to see together.
+- Project management must preserve the existing development flow rather than covering or replacing the native workspace, session navigation, or composer.
+
+## Design principles
+
+- Add a separate column to the existing Web interface. The native UI continues to own workspaces, sessions, and chat, while the workbench owns requirement groups and their metadata.
+- Use the `project → requirement group → conversation` hierarchy to collect native conversations for one requirement, and summarize in-progress, review, and completed requirements at the top.
+- Each requirement group keeps local summary, changes, and evidence layers. The summary enters the next request in a group conversation automatically; the other layers are read only when the user opens or copies them, so unrelated detail is not added to every request.
+- Keep the workbench local and single-user. Archiving a requirement group archives its linked native conversations first, keeping the workbench list consistent with the native session state.
+
 ## Screenshots
 
 ### Projects and requirement groups
