@@ -7,7 +7,7 @@
 
 For the design and product boundary, see [docs/design.md](docs/design.md).
 
-Project Workbench is a local DeepSeek Harness Web bundle that adds a full-height workbench column beside the existing sidebar. It groups native conversations as `project → requirement group → conversation` without replacing the sidebar, conversation view, or composer.
+Project Workbench is a local bundle compatible with ordinary DeepSeek Harness Web profiles and DSH Desktop. It adds a full-height workbench column beside the existing sidebar and groups native conversations as `project → requirement group → conversation` without replacing the sidebar, conversation view, or composer.
 
 ## Problems addressed
 
@@ -46,6 +46,12 @@ pnpm dsh --profile web
 ```
 
 The profile loads this bundle after its existing Web bundle. The browser discovers `client.js` from the `dsh.client` declaration and registers one `shell.overlay` entry.
+
+## Compatibility
+
+- Ordinary DSH Web profiles and DSH Desktop use the same bundle, Web route, client metadata, and slot. The plugin does not depend on Electron APIs or declare Desktop services as top-level required dependencies.
+- In Desktop, the plugin uses the public `desktopProfiles.current.dir` to store state in `project-workbench/state.json` beneath the active profile. Ordinary DSH continues to use the same path below `$DSH_HOME` (default: `~/.dsh`).
+- A headless profile without `webServer` can still load the Host plugin, but it does not expose the workbench UI or its local state route. Use a profile that includes `@deepseek-ai/dsh-web-app` to manage requirement groups.
 
 ## Features
 

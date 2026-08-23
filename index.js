@@ -8,8 +8,8 @@ import { dirname, join } from 'node:path'
 /** Cordis plugin identity shown in Loader diagnostics. */
 export const name = 'project-workbench'
 
-/** The Web host provides the local state endpoint consumed by the browser half. */
-export const inject = ['webServer']
+/** This host also runs without a Web server; the browser route mounts when one is available. */
+export const inject = []
 
 const STATE_VERSION = 1
 const STATE_PATH = '/project-workbench/state'
@@ -65,9 +65,9 @@ export function normalizeState(value) {
   return { version: STATE_VERSION, projects }
 }
 
-function stateFilePath() {
-  const dshHome = process.env.DSH_HOME?.trim() || join(homedir(), '.dsh')
-  return join(dshHome, 'project-workbench', 'state.json')
+function stateFilePath(profileDir) {
+  const stateRoot = profileDir ?? (process.env.DSH_HOME?.trim() || join(homedir(), '.dsh'))
+  return join(stateRoot, 'project-workbench', 'state.json')
 }
 
 /**
@@ -165,31 +165,34 @@ function readJson(req) {
  * @param ctx - Cordis context with the Web server service.
  */
 export function apply(ctx) {
-  const filePath = stateFilePath()
+  const desktopProfiles = ctx.get('desktopProfiles')
+  const filePath = stateFilePath(desktopProfiles?.current.dir)
   let state = readState(filePath)
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'exact',
-    path: STATE_PATH,
-    handler: async (req, res) => {
-      if (req.method === 'GET') {
-        sendJson(res, 200, state)
-        return
-      }
-      if (req.method !== 'PUT') {
-        res.writeHead(405, { allow: 'GET, PUT' })
-        res.end()
-        return
-      }
-      try {
-        const nextState = normalizeState(await readJson(req))
-        writeState(filePath, nextState)
-        state = nextState
-        sendJson(res, 200, state)
-      } catch (error) {
-        sendJson(res, 400, { error: error instanceof Error ? error.message : 'invalid request' })
-      }
-    },
-  }), 'project-workbench: local state route')
+  ctx.inject(['webServer'], (webCtx) => {
+    webCtx.effect(() => webCtx.webServer.register({
+      kind: 'exact',
+      path: STATE_PATH,
+      handler: async (req, res) => {
+        if (req.method === 'GET') {
+          sendJson(res, 200, state)
+          return
+        }
+        if (req.method !== 'PUT') {
+          res.writeHead(405, { allow: 'GET, PUT' })
+          res.end()
+          return
+        }
+        try {
+          const nextState = normalizeState(await readJson(req))
+          writeState(filePath, nextState)
+          state = nextState
+          sendJson(res, 200, state)
+        } catch (error) {
+          sendJson(res, 400, { error: error instanceof Error ? error.message : 'invalid request' })
+        }
+      },
+    }), 'project-workbench: local state route')
+  })
 
   ctx.on('agent/pre-step', async ({ agent, messages, step }, next) => {
     const decision = await next()

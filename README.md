@@ -7,7 +7,7 @@
 
 设计稿与产品边界见 [docs/design.md](docs/design.md)。
 
-项目工作台是一个本地 DeepSeek Harness Web bundle。它会在现有侧边栏旁新增一列全高工作台，以“`项目 → 需求组 → 会话`”组织原生会话，而不替换侧边栏、会话视图或输入框。
+项目工作台是一个兼容普通 DeepSeek Harness Web profile 与 DSH Desktop 的本地 bundle。它会在现有侧边栏旁新增一列全高工作台，以“`项目 → 需求组 → 会话`”组织原生会话，而不替换侧边栏、会话视图或输入框。
 
 ## 解决的问题
 
@@ -46,6 +46,12 @@ pnpm dsh --profile web
 ```
 
 配置文件会在已有 Web bundle 之后加载本 bundle。浏览器从 `dsh.client` 声明中发现 `client.js`，并注册一个 `shell.overlay` 入口。
+
+## 兼容性
+
+- 普通 DSH Web profile 和 DSH Desktop 使用同一份 bundle、Web route、client metadata 与 slot；插件不依赖 Electron API，也不把 Desktop service 声明为顶层必需依赖。
+- 在 Desktop 中，插件通过公开的 `desktopProfiles.current.dir` 将状态保存到当前 profile 的 `project-workbench/state.json`；普通 DSH 继续使用 `$DSH_HOME`（默认 `~/.dsh`）下的同一路径。
+- 没有 `webServer` 的 headless profile 仍可加载 Host 插件，但不会提供工作台界面或本地状态 route。需要管理需求组时，请使用包含 `@deepseek-ai/dsh-web-app` 的 profile。
 
 ## 功能
 

@@ -6,6 +6,7 @@ import { memoryMessageForSession, normalizeState } from '../index.js'
 const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
 const client = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+const host = await readFile(new URL('../index.js', import.meta.url), 'utf8')
 
 test('declares an installable browser bundle', () => {
   assert.equal(packageJson.dsh.bundle.patch, './cordis.patch.yml')
@@ -21,6 +22,15 @@ test('adds only the additive shell overlay surface', () => {
   assert.doesNotMatch(client, /name: 'conversation'/)
   assert.match(client, /closest\('\[data-shell-overlay\]'\)/)
   assert.match(client, /center\.style\.paddingLeft/)
+})
+
+test('uses optional Desktop and Web capabilities while keeping ordinary DSH loadable', () => {
+  assert.match(host, /export const inject = \[\]/)
+  assert.match(host, /ctx\.get\('desktopProfiles'\)/)
+  assert.match(host, /ctx\.inject\(\['webServer'\]/)
+  assert.doesNotMatch(host, /desktopPnpm/)
+  assert.doesNotMatch(host, /desktopRuntime/)
+  assert.match(packageJson.description, /Web and Desktop/)
 })
 
 test('keeps a settings-style workbench toggle available in both panel states', () => {
