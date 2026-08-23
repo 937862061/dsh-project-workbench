@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { memoryMessageForSession, normalizeState } from '../index.js'
+import { firstUserMessageSummary, memoryMessageForSession, normalizeState } from '../index.js'
 
 const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
@@ -16,7 +16,7 @@ test('declares an installable browser bundle', () => {
   assert.match(patch, /name: dsh-project-workbench/)
 })
 
-test('adds an overlay panel and a native sidebar footer action', () => {
+test('adds an overlay panel and a native sidebar footer action unified with Settings and the plugin panel', () => {
   assert.match(client, /ctx\.slots\.inject\('shell\.overlay'/)
   assert.match(client, /ctx\.slots\.inject\('sidebar\.footer\.action'/)
   assert.match(client, /name: 'sidebar\.footer\.action'/)
@@ -36,23 +36,27 @@ test('uses optional Desktop and Web capabilities while keeping ordinary DSH load
   assert.match(packageJson.description, /Web and Desktop/)
 })
 
-test('keeps a native-sidebar workbench toggle available in both panel states', () => {
+test('keeps the workbench footer button in the same form and style as Settings and the plugin panel', () => {
   assert.match(client, /function WorkbenchLauncher\(\{ wide \}\)/)
   assert.match(client, /className: 'pw-sidebarAction'/)
+  // The native footer geometry: 42px row expanded, 36px circle in the rail.
+  assert.match(client, /\.pw-sidebarAction\{box-sizing:border-box;flex:none;width:calc\(100% \+ 4px\);height:42px/)
+  assert.match(client, /border-radius:12px/)
+  assert.match(client, /\.pw-sidebarAction\[data-wide="false"\]\{width:36px;height:36px/)
+  assert.match(client, /border-radius:50%/)
   assert.match(client, /onClick: \(\) => setOpen\(!open\)/)
+  assert.match(client, /'aria-expanded': open/)
   assert.match(client, /center\.style\.paddingLeft = `\$\{collapsed \? 0 : 320\}px`/)
-  assert.match(client, /'aria-pressed': open/)
-  assert.doesNotMatch(client, /className: 'pw-rail'/)
+  // No floating capsule remains.
+  assert.doesNotMatch(client, /pw-rail/)
+  assert.doesNotMatch(client, /if \(collapsed\) return workbenchToggle/)
 })
 
-test('stacks footer actions above settings so the launcher stays visible beside other registrants', () => {
+test('stacks the footer column so the workbench, plugin panel, and Settings each get their own row', () => {
   // The host wraps every sidebar.footer.action entry in a display:contents
-  // [data-slot] anchor, so the launcher is never a direct child of the footer
-  // container; the stacking rule must select through that anchor (with a
-  // direct-child fallback) and force the footer column top-to-bottom.
-  assert.match(client, /\[class\*="footerActions"\]:has\(> \[data-slot="sidebar\.footer\.action"\]\)/)
-  assert.match(client, /\[class\*="footerActions"\]:has\(> \.pw-sidebarAction\)/)
-  assert.match(client, /flex-direction:column/)
+  // [data-slot] anchor, so the stacking rule must select through that anchor
+  // and force the footer column top-to-bottom.
+  assert.match(client, /\[class\*="footerActions"\]:has\(> \[data-slot="sidebar\.footer\.action"\]\)\{flex-direction:column\}/)
   // The launcher stays in sequence after the host's default (order 0) entries.
   assert.match(client, /id: 'project-workbench',\n\s*order: 20/)
 })
@@ -140,4 +144,131 @@ test('uses compact visible controls without removing descriptive labels', () => 
   assert.match(client, /copyLayer: 'Copy'/)
   assert.match(client, /'aria-label': copy\.groupMemoryDetail/)
   assert.match(client, /text-overflow:ellipsis;white-space:nowrap/)
+})
+
+test('creates a truly new session through the host gateway instead of reusing the current conversation', () => {
+  // The browser calls the host route; the host mints a fresh session via
+  // ctx.apiProxy.sessions.create (never a blank-session reuse) and the browser
+  // waits for the session/created frame before opening it.
+  assert.match(client, /CREATE_SESSION_ENDPOINT/)
+  assert.match(client, /function createHostSession\(workspaceId\)/)
+  assert.match(client, /method: 'POST'/)
+  assert.match(client, /body: JSON\.stringify\(\{ workspaceId \}\)/)
+  assert.match(client, /function waitForSession\(sessionId/)
+  assert.match(client, /ctx\.sessions\.list/)
+  assert.match(client, /const sessionId = await createHostSession\(workspaceId\)/)
+  assert.doesNotMatch(client, /ctx\.workspaces\.connectWorkspace/)
+  assert.match(host, /CREATE_SESSION_PATH/)
+  assert.match(host, /ctx\.get\('apiProxy'\)/)
+  assert.match(host, /apiProxy\.sessions\.create/)
+  assert.match(host, /sessionId: response\.result\.value\.sessionId/)
+})
+
+test('adds conversations to a group two ways: a brand-new one first, then unclaimed existing conversations', () => {
+  assert.match(client, /addConversation: '添加对话'/)
+  assert.match(client, /className: 'pw-addMenu'/)
+  assert.match(client, /className: 'pw-addOption'/)
+  assert.match(client, /copy\.createConversation/)
+  assert.match(client, /candidateSessions\.map/)
+  assert.match(client, /claimedSessionIds/)
+  assert.match(client, /!claimedSessionIds\.has\(id\)/)
+  assert.match(client, /archivedSessionIds/)
+  // Only conversations that belong to NO requirement group are offered.
+  assert.doesNotMatch(client, /addExistingConversation/)
+  assert.doesNotMatch(client, /pw-addCandidate/)
+})
+
+test('gives group conversations the native three-dot row menu with the same verbs', () => {
+  assert.match(client, /name: 'ellipsis'/)
+  assert.match(client, /className: 'pw-sessionMenuButton'/)
+  assert.match(client, /className: 'pw-sessionMenu'/)
+  assert.match(client, /className: 'pw-menuItem'/)
+  assert.match(client, /copy\.rename/)
+  assert.match(client, /copy\.forkSession/)
+  assert.match(client, /copy\.archiveSession/)
+  assert.match(client, /!session\.blank/)
+  // Rename: the native per-session verb through the sessions binding.
+  assert.match(client, /props\.onRenameSession\(session\.id, title\)/)
+  assert.match(client, /ctx\.sessions\.binding\(sessionId\)/)
+  assert.match(client, /session\.rename\(title\)/)
+  // Fork: the native fork at the last completed turn, then opens the child.
+  assert.match(client, /props\.onForkSession\(session\.id\)/)
+  assert.match(client, /ctx\.sessions\.fork\(\{ sessionId, increaseTitle: true \}\)/)
+  assert.match(client, /props\.onOpenSession\(childId\)/)
+  // Archive: the native archive verb, then the row leaves the group.
+  assert.match(client, /props\.onArchiveSession\(session\.id\)/)
+  assert.match(client, /sessionIds\.filter\(id => id !== session\.id\)/)
+})
+
+test('removes a conversation from the current group without archiving it, for reassignment', () => {
+  assert.match(client, /removeFromGroup: '移出需求组'/)
+  assert.match(client, /copy\.removeFromGroup/)
+  assert.match(client, /removedFromGroup:/)
+  assert.match(client, /const removeFromGroup = \(session\) =>/)
+  // It must NOT call the archive verb — the native session stays alive.
+  assert.match(client, /const removeFromGroup = \(session\) =>/)
+  assert.doesNotMatch(client, /const removeFromGroup = async/)
+})
+
+test('shows the native relative time format and hides it for blank conversations', () => {
+  assert.match(client, /justNow: '刚刚'/)
+  assert.match(client, /minutesAgo: count => `\$\{count\}分钟`/)
+  assert.match(client, /hoursAgo: count => `\$\{count\}小时`/)
+  assert.match(client, /daysAgo: count => `\$\{count\}天`/)
+  assert.match(client, /monthsAgo: count => `\$\{count\}个月`/)
+  assert.match(client, /yearsAgo: count => `\$\{count\}年`/)
+  // The native bucket boundaries: <1min now, <1h minutes, <1d hours, <30d days, <365d months.
+  assert.match(client, /const MIN = 60 \* 1000/)
+  assert.match(client, /delta < 30 \* DAY/)
+  assert.match(client, /delta < 365 \* DAY/)
+  // Blank conversations (no message sent yet) render no timestamp.
+  assert.match(client, /!session\.blank \? h\('span', \{ className: 'pw-sessionTime' \}/)
+})
+
+test('creates a group conversation like native New Chat: reuse the workspace blank, mint only when needed', () => {
+  assert.match(client, /const reusableBlank = useMemo/)
+  assert.match(client, /session\.blank/)
+  assert.match(client, /!claimedSessionIds\.has\(session\.id\)/)
+  assert.match(client, /reusableBlank !== undefined\s*\?\s*reusableBlank\.id/)
+  // The component opens the session in both paths.
+  assert.match(client, /props\.onOpenSession\(sessionId\)/)
+  // The gateway mint is only the fallback (no reusable blank), and it no
+  // longer opens inside the inject — the component owns navigation.
+  assert.match(client, /const sessionId = await createHostSession\(workspaceId\)/)
+  assert.doesNotMatch(client, /const sessionId = await createHostSession\(workspaceId\)[\s\S]{0,200}ctx\.sessions\.open\(sessionId\)/)
+})
+
+test('matches the native sidebar running indicator for in-flight conversations', () => {
+  assert.match(client, /className: 'pw-chase'/)
+  assert.match(client, /pw-chaseCell/)
+  assert.match(client, /animationDelay/)
+  assert.match(client, /@keyframes pw-chase/)
+  assert.match(client, /session\.running/)
+})
+
+test('seeds an empty group summary from the first user message of an attached conversation', () => {
+  assert.match(client, /SESSION_SUMMARY_ENDPOINT/)
+  assert.match(client, /const seedMemoryFromSession = async/)
+  assert.match(client, /current\.memory\.summary\.trim\(\)\s*\? current/)
+  assert.match(host, /SESSION_SUMMARY_PATH/)
+  assert.match(host, /firstUserMessageSummary\(agent\?\.session\)/)
+})
+
+test('derives an initial summary from the first user message only', () => {
+  const session = {
+    events: [
+      { type: 'session/created', data: {} },
+      { type: 'user/message', data: { content: [{ type: 'text', text: '  登录模块重构的需求背景。  ' }] } },
+      { type: 'assistant/message', data: { content: [{ type: 'text', text: '好的。' }] } },
+    ],
+  }
+  assert.equal(firstUserMessageSummary(session), '登录模块重构的需求背景。')
+  assert.equal(firstUserMessageSummary({ events: [{ type: 'assistant/message', data: {} }] }), '')
+  assert.equal(firstUserMessageSummary(null), '')
+  assert.equal(firstUserMessageSummary({ events: 'not-an-array' }), '')
+  assert.equal(firstUserMessageSummary({ events: [{ type: 'user/message', data: { content: [] } }] }), '')
+  const longText = '开'.repeat(500)
+  const truncated = firstUserMessageSummary({ events: [{ type: 'user/message', data: { content: [{ type: 'text', text: longText }] } }] })
+  assert.ok(truncated.length < longText.length)
+  assert.match(truncated, /…$/)
 })

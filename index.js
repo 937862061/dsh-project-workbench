@@ -13,8 +13,12 @@ export const inject = []
 
 const STATE_VERSION = 1
 const STATE_PATH = '/project-workbench/state'
+const CREATE_SESSION_PATH = '/project-workbench/create-session'
+const SESSION_SUMMARY_PATH = '/project-workbench/session-summary'
 const MAX_REQUEST_BODY_BYTES = 1_000_000
 const MEMORY_SOURCE = 'project-workbench'
+/** Longest auto-seeded summary; longer opening requests are truncated with an ellipsis. */
+const SUMMARY_MAX_CHARS = 240
 
 /**
  * Create an empty durable workbench state.
@@ -101,6 +105,23 @@ function memoryMarker(group) {
 
 function messageText(message) {
   return message?.content?.filter(block => block?.type === 'text').map(block => block.text).join('\n') ?? ''
+}
+
+/**
+ * Derive an initial group-memory summary from a session's first user message.
+ * Seeding memory with the opening request gives a freshly attached group real
+ * content without inventing anything; the user can refine it afterwards.
+ * @param session - a live host Session (or anything exposing `.events`).
+ * @param maxChars - hard cap; longer texts are truncated with an ellipsis.
+ * @returns the trimmed first-user-message text, or '' when there is none.
+ */
+export function firstUserMessageSummary(session, maxChars = SUMMARY_MAX_CHARS) {
+  if (session === null || typeof session !== 'object' || !Array.isArray(session.events)) return ''
+  const first = session.events.find(event => event?.type === 'user/message')
+  if (first === undefined) return ''
+  const text = messageText(first.data).trim()
+  if (!text) return ''
+  return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`
 }
 
 function createContextMessage(text) {
@@ -192,6 +213,74 @@ export function apply(ctx) {
         }
       },
     }), 'project-workbench: local state route')
+
+    webCtx.effect(() => webCtx.webServer.register({
+      kind: 'exact',
+      path: CREATE_SESSION_PATH,
+      handler: async (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { allow: 'POST' })
+          res.end()
+          return
+        }
+        let workspaceId = ''
+        try {
+          const body = await readJson(req)
+          workspaceId = typeof body?.workspaceId === 'string' ? body.workspaceId : ''
+        } catch {
+          sendJson(res, 400, { error: 'request body is not JSON' })
+          return
+        }
+        if (!workspaceId) {
+          sendJson(res, 400, { error: 'workspaceId is required' })
+          return
+        }
+        const apiProxy = ctx.get('apiProxy')
+        if (apiProxy === undefined) {
+          sendJson(res, 501, { error: 'session creation is unavailable in this profile' })
+          return
+        }
+        try {
+          // The gateway's session.create always mints a fresh session (never
+          // reuses a blank one); the browser learns it through the normal
+          // session/created frame the gateway publishes.
+          const response = await apiProxy.sessions.create({
+            rpcId: randomUUID(),
+            payload: { workspaceId },
+          })
+          if (!response.result.ok) {
+            sendJson(res, 400, {
+              error: response.result.error.message,
+              code: response.result.error.code,
+            })
+            return
+          }
+          sendJson(res, 200, { sessionId: response.result.value.sessionId })
+        } catch (error) {
+          sendJson(res, 500, { error: error instanceof Error ? error.message : 'failed to create session' })
+        }
+      },
+    }), 'project-workbench: create-session route')
+
+    webCtx.effect(() => webCtx.webServer.register({
+      kind: 'exact',
+      path: SESSION_SUMMARY_PATH,
+      handler: async (req, res) => {
+        if (req.method !== 'GET') {
+          res.writeHead(405, { allow: 'GET' })
+          res.end()
+          return
+        }
+        const sessionId = new URL(req.url ?? '/', 'http://localhost').searchParams.get('sessionId') ?? ''
+        if (!sessionId) {
+          sendJson(res, 400, { error: 'sessionId is required' })
+          return
+        }
+        const agents = ctx.get('agents')
+        const agent = agents === undefined ? undefined : agents.get(sessionId)
+        sendJson(res, 200, { summary: firstUserMessageSummary(agent?.session) })
+      },
+    }), 'project-workbench: session-summary route')
   })
 
   ctx.on('agent/pre-step', async ({ agent, messages, step }, next) => {
