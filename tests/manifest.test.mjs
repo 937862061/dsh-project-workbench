@@ -171,11 +171,25 @@ test('adds conversations to a group two ways: a brand-new one first, then unclai
   assert.match(client, /copy\.createConversation/)
   assert.match(client, /candidateSessions\.map/)
   assert.match(client, /claimedSessionIds/)
-  assert.match(client, /!claimedSessionIds\.has\(id\)/)
+  assert.match(client, /!claimedSessionIds\.has\(session\.id\)/)
   assert.match(client, /archivedSessionIds/)
   // Only conversations that belong to NO requirement group are offered.
   assert.doesNotMatch(client, /addExistingConversation/)
   assert.doesNotMatch(client, /pw-addCandidate/)
+})
+
+test('never offers or attaches the workspace blank New Session placeholder through the add menu', () => {
+  // The blank New Session row is native's provisional "new chat" placeholder,
+  // not an existing conversation: candidateSessions excludes it (新建对话 is the
+  // only path that reuses the blank), so a group never ends up with a
+  // project-named blank row that has no row verbs.
+  assert.match(client, /\.filter\(session => session !== undefined\s*&&\s*!session\.blank/)
+  // Blank rows keep native's no-verbs behavior (rename/fork/archive act on
+  // content that does not exist yet) while still allowing removal from the
+  // group, so a stuck blank row stays operable.
+  assert.match(client, /!session\.blank \? h\('button', \{ type: 'button', role: 'menuitem', className: 'pw-menuItem', onClick: \(\) => startRenameSession/)
+  assert.match(client, /sessionTitle\(session\)/)
+  assert.match(client, /newSession: '新会话'/)
 })
 
 test('gives group conversations the native three-dot row menu with the same verbs', () => {

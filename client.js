@@ -20,7 +20,7 @@ window.__ModuleLoader__.load({
         workbench: '项目工作台', workbenchNav: '项目工作台', chooseProject: '选择项目', noWorkspace: '尚未创建工作区',
         active: '进行中', verify: '待验证', complete: '已完成', statusOverview: '需求状态总览',
         groupMemory: '组记忆', groupMemoryDetail: '组记忆：摘要自动带出', groups: '需求组', conversations: '组内对话',
-        unnamedGroup: '未命名需求组', newGroup: '新建需求组', createGroup: '创建需求组', groupName: '需求组名称',
+        unnamedGroup: '未命名需求组', newSession: '新会话', newGroup: '新建需求组', createGroup: '创建需求组', groupName: '需求组名称',
         groupNamePlaceholder: '例如：登录重构', cancel: '取消', create: '创建', editGroup: '编辑需求组', groupActions: '的操作', groupStatus: '进度', archiveGroup: '归档',
         archiveDescription: count => `归档后会同时归档该组的 ${count} 个原生对话，且不会影响其他需求组。`,
         confirmArchive: '确认归档', archiving: '正在归档…', expandWorkbench: '展开项目工作台', collapseWorkbench: '折叠工作台',
@@ -43,7 +43,7 @@ window.__ModuleLoader__.load({
         workbench: 'Project Workbench', workbenchNav: 'Workbench', chooseProject: 'Choose project', noWorkspace: 'No workspace yet',
         active: 'In progress', verify: 'Review', complete: 'Completed', statusOverview: 'Requirement status overview',
         groupMemory: 'Group memory', groupMemoryDetail: 'Group memory; the summary is carried in', groups: 'Groups', conversations: 'Chats',
-        unnamedGroup: 'Untitled group', newGroup: 'New group', createGroup: 'Create group', groupName: 'Group name',
+        unnamedGroup: 'Untitled group', newSession: 'New Session', newGroup: 'New group', createGroup: 'Create group', groupName: 'Group name',
         groupNamePlaceholder: 'For example: Sign-in redesign', cancel: 'Cancel', create: 'Create', editGroup: 'Edit group', groupActions: ' actions', groupStatus: 'Status', archiveGroup: 'Archive',
         archiveDescription: count => `Archiving also archives this group's ${count} native conversation${count === 1 ? '' : 's'} without affecting other groups.`,
         confirmArchive: 'Archive', archiving: 'Archiving…', expandWorkbench: 'Expand project workbench', collapseWorkbench: 'Collapse project workbench',
@@ -549,10 +549,15 @@ window.__ModuleLoader__.load({
         const workspace = workspaces.find(item => item.workspaceId === workspaceId)
         if (workspace === undefined) return []
         const archived = new Set(archivedSessionIds)
+        // Real conversations only: the workspace blank New Session placeholder
+        // is not an existing conversation (native keeps it list-hidden except
+        // as the selected row), so it is never offered or attached via add.
         return workspace.sessionIds
-          .filter(id => !claimedSessionIds.has(id) && !archived.has(id))
           .map(id => sessions.byId[id])
-          .filter(Boolean)
+          .filter(session => session !== undefined
+            && !session.blank
+            && !claimedSessionIds.has(session.id)
+            && !archived.has(session.id))
           .sort((a, b) => b.updatedAt - a.updatedAt)
       }, [selectedGroup, workspaceId, workspaces, archivedSessionIds, claimedSessionIds, sessions])
 
@@ -724,6 +729,9 @@ window.__ModuleLoader__.load({
             type: 'button', className: 'pw-archiveAction', disabled: archivingGroupId !== undefined,
             onClick: () => { setConfirmingGroupId(group.id); setRenamingGroupId(undefined) },
           }, h(Icon, { name: 'archive', size: 16 }), copy.archiveGroup)) : null))
+      // Blank rows are the provisional New Session placeholder; show the
+      // localized label instead of the stored (project-derived) title.
+      const sessionTitle = (session) => session.blank ? copy.newSession : session.displayTitle
       const sessionStatusIndicator = (session) => session.running
         ? h('svg', { className: 'pw-chase', width: 10, height: 10, viewBox: '0 0 10 10', shapeRendering: 'crispEdges', 'aria-hidden': true },
           ...[[0, 0], [4, 0], [8, 0], [8, 4], [8, 8], [4, 8], [0, 8], [0, 4]].map(([x, y], index) => h('rect', {
@@ -731,19 +739,19 @@ window.__ModuleLoader__.load({
             style: { animationDelay: `${(index - 8) * 125}ms` },
           })))
         : h('span', { className: 'pw-dot complete' })
-      const sessionRowActions = (session) => !session.blank ? h('div', {
+      const sessionRowActions = (session) => h('div', {
         ref: sessionMenuId === session.id ? sessionMenuRef : null, className: 'pw-sessionMenuWrap',
       },
       h('button', {
-        type: 'button', className: 'pw-sessionMenuButton', 'aria-label': `${copy.sessionActions} ${session.displayTitle}`,
+        type: 'button', className: 'pw-sessionMenuButton', 'aria-label': `${copy.sessionActions} ${sessionTitle(session)}`,
         'aria-expanded': sessionMenuId === session.id, 'aria-haspopup': 'menu',
         onClick: (event) => { event.stopPropagation(); setSessionMenuId(current => current === session.id ? undefined : session.id) },
       }, h(Icon, { name: 'ellipsis', size: 16 })),
       sessionMenuId === session.id ? h('div', { className: 'pw-sessionMenu', role: 'menu', 'aria-label': copy.sessionActions },
-        h('button', { type: 'button', role: 'menuitem', className: 'pw-menuItem', onClick: () => startRenameSession(session) }, h(Icon, { name: 'edit', size: 15 }), copy.rename),
-        h('button', { type: 'button', role: 'menuitem', className: 'pw-menuItem', onClick: () => { void forkSession(session) } }, h(Icon, { name: 'branch', size: 15 }), copy.forkSession),
-        h('button', { type: 'button', role: 'menuitem', className: 'pw-menuItem', onClick: () => { void archiveOneSession(session) } }, h(Icon, { name: 'archive', size: 15 }), copy.archiveSession),
-        h('button', { type: 'button', role: 'menuitem', className: 'pw-menuItem', onClick: () => removeFromGroup(session) }, h(Icon, { name: 'close', size: 15 }), copy.removeFromGroup)) : null) : null
+        !session.blank ? h('button', { type: 'button', role: 'menuitem', className: 'pw-menuItem', onClick: () => startRenameSession(session) }, h(Icon, { name: 'edit', size: 15 }), copy.rename) : null,
+        !session.blank ? h('button', { type: 'button', role: 'menuitem', className: 'pw-menuItem', onClick: () => { void forkSession(session) } }, h(Icon, { name: 'branch', size: 15 }), copy.forkSession) : null,
+        !session.blank ? h('button', { type: 'button', role: 'menuitem', className: 'pw-menuItem', onClick: () => { void archiveOneSession(session) } }, h(Icon, { name: 'archive', size: 15 }), copy.archiveSession) : null,
+        h('button', { type: 'button', role: 'menuitem', className: 'pw-menuItem', onClick: () => removeFromGroup(session) }, h(Icon, { name: 'close', size: 15 }), copy.removeFromGroup)) : null)
       const sessionRows = sessionsInGroup.map(session => renamingSessionId === session.id
         ? h('div', { key: session.id, className: 'pw-sessionWrap' },
           h('input', {
@@ -759,7 +767,7 @@ window.__ModuleLoader__.load({
             type: 'button', className: 'pw-rowButton pw-session', onClick: () => openSession(session.id),
           },
           sessionStatusIndicator(session),
-          h('span', { className: 'pw-sessionTitle' }, session.displayTitle),
+          h('span', { className: 'pw-sessionTitle' }, sessionTitle(session)),
           // Blank conversations (no message sent yet) show no timestamp, like native.
           !session.blank ? h('span', { className: 'pw-sessionTime' }, timeLabel(session.updatedAt, copy)) : null),
           sessionRowActions(session)))
