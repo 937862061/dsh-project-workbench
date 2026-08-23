@@ -450,10 +450,11 @@ test('LLM summary: resolves the active model from the harness config system when
   assert.equal(digest, '需求：改造登录。\n进展：已完成并通过测试。')
 })
 
-test('adds an auto/manual toggle to the group memory pane', () => {
-  assert.match(client, /memoryModeAuto: '自动更新'/)
-  assert.match(client, /memoryModeManual: '手动维护'/)
-  assert.match(client, /onMemoryModeChange\(mode\)/)
+test('adds a single auto/manual switch to the group memory pane', () => {
+  assert.match(client, /memoryModeLabel: '自动更新摘要'/)
+  assert.match(client, /role: 'switch'/)
+  assert.match(client, /onMemoryModeChange\(memoryMode === 'auto' \? 'manual' : 'auto'\)/)
+  assert.doesNotMatch(client, /memoryModeChoice/)
   assert.match(client, /group\.memoryMode === 'manual' \|\| group\.memory\.summary\.trim\(\)\) return/)
   assert.match(client, /memoryMode: group\.memoryMode === 'manual' \? 'manual' : 'auto'/)
 })
