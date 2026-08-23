@@ -82,6 +82,17 @@ State is shaped as `projects[workspaceId].groups[]`; each requirement group carr
 
 The host listens to `session/event` and, only after a turn that actually advanced the requirement (the request was not a status inquiry, and the turn used a tool or produced a substantive reply) finishes (`turn/end`), updates the group summary ON TOP of its current content and persists it to `state.json`. The digest keeps a structured `需求：… / 进展：…` shape (the whole group always carries exactly one requirement line and one progress line, compact and easy for the model to read): the progress line is **refreshed in place** to the **key sentence** of the latest progress reply (auto-condensed to a single, complete sentence; no detail lists). Status questions, chit-chat, and unrelated Q&A never change it. `agent/pre-step` then adds the current summary as a source-attributed context message (`[project-workbench-memory group=… revision=…]`) only to the **first conversation** (first turn) of each group session; later turns are not re-injected. Notes stay local and never enter any model request.
 
+**Group-memory generation: current state and the LLM-mode toggle**
+
+By default the digest is generated **deterministically, with rules (no model call)**: the host folds session events into turns (`collectTurns`), keeps only turns that actually advanced the requirement (`turnCountsAsProgress`), picks a **key sentence** per session for 需求/进展 (`condenseText`, skipping "好的/我先…" openers and detail lists), and `supplementGroupSummary` maintains the single-line `需求：… / 进展：…` digest in place. The whole digest stays within 240 characters; when over budget, whole sentences are dropped — never a mid-sentence cut, never an ellipsis.
+
+A **toggle for LLM summary mode** is reserved in the plugin config (rule-based by default, for future improvement):
+
+- `summaryMode: "rule" | "llm"` (default `"rule"`): with `"llm"`, after a progress turn the configured model generates the `需求：… / 进展：…` digest from a dedicated prompt (`llmSummaryPrompt`);
+- `summaryModel: "provider/model"` (e.g. `"deepseek-official/deepseek-chat"`): the model used in LLM mode; when unset or the call fails, it falls back to the rule digest.
+
+Future improvements: ① let the model really rewrite/condense instead of rule extraction; ② async queue + retry for the LLM call; ③ configurable budget and prompt; ④ a "pin this digest" option so manual edits are not overwritten.
+
 **Conversation behavior**
 
 - "New chat" follows native New Chat semantics: it reuses the project's unused blank session when one exists (blank chats show no timestamp and do not accumulate), and only mints a fresh one through the host gateway otherwise.

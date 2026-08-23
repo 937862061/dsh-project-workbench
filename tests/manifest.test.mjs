@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { deriveGroupSummary, firstUserMessageSummary, memoryMessageForSession, normalizeState, supplementGroupSummary, turnAdvancesRequirement } from '../index.js'
+import { deriveGroupSummary, firstUserMessageSummary, llmSummaryPrompt, memoryMessageForSession, normalizeState, summarizeWithLlm, supplementGroupSummary, turnAdvancesRequirement } from '../index.js'
 
 const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
@@ -324,9 +324,11 @@ test('auto-updates the group summary from every session: first progress request 
 })
 
 test('regenerates group memory after each turn and persists it without touching manual notes', () => {
-  assert.match(host, /ctx\.on\('session\/event', \(session, event\) =>/)
+  assert.match(host, /ctx\.on\('session\/event', async \(session, event\) =>/)
   assert.match(host, /event\?\.type !== 'turn\/end'/)
   assert.match(host, /if \(!turnAdvancesRequirement\(session\.events, event\.data\?\.turn\)\) return/)
+  assert.match(host, /summaryModeOf\(config\)/)
+  assert.match(host, /summarizeWithLlm\(ctx, config, group\.name, events\)/)
   assert.match(host, /supplementGroupSummary\(/)
   assert.match(host, /\{ \.\.\.group\.memory, summary: next \}/)
   assert.match(host, /writeState\(filePath, state\)/)
@@ -385,6 +387,45 @@ test('keeps a single 需求/进展 pair and updates it in place instead of appen
   // Empty group has no summary.
   assert.equal(supplementGroupSummary('', [[]]), '')
   assert.equal(supplementGroupSummary('', [null, 'x']), '')
+})
+
+test('supports an LLM summary mode behind a config toggle, defaulting to rule-based', () => {
+  assert.match(host, /export function apply\(ctx, config = \{\}\)/)
+  assert.match(host, /summaryMode === 'llm' \? 'llm' : 'rule'/)
+  assert.match(host, /llmSummaryPrompt\(/)
+  assert.match(host, /falling back to rule mode/)
+})
+
+test('LLM summary: builds a bounded prompt and normalizes the model digest', async () => {
+  const prompt = llmSummaryPrompt('登录重构', ['- 请求：改造登录。\n  回复：已完成。'], 240)
+  assert.match(prompt, /需求：…/)
+  assert.match(prompt, /进展：…/)
+  assert.match(prompt, /不超过 240 字/)
+  assert.match(prompt, /禁止用“…”截断/)
+  assert.match(prompt, /登录重构/)
+  // Missing llm service or model config -> undefined (caller falls back to rule).
+  assert.equal(await summarizeWithLlm({}, {}, 'g', [[]]), undefined)
+  assert.equal(await summarizeWithLlm({ get: () => undefined }, {}, 'g', [[]]), undefined)
+  assert.equal(await summarizeWithLlm({ get: () => ({ stream: async function* () {} }) }, {}, 'g', [[]]), undefined)
+  // A configured model streams chunks that assemble into the 需求/进展 digest.
+  const llm = {
+    stream: async function* () {
+      yield { delta: { content: '需求：这是需求背景。' } }
+      yield { delta: { content: '\n进展：改造已完成并通过测试。' } }
+      yield { text: '\n多余说明' }
+    },
+  }
+  const ctx = { get: (name) => name === 'llm' ? llm : undefined }
+  const digest = await summarizeWithLlm(ctx, { summaryModel: 'deepseek-official/deepseek-chat' }, '登录重构', [
+    [
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { content: [{ type: 'text', text: '改造登录模块。' }] } },
+      { type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'apply_patch', arguments: '{}' } },
+      { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '已完成改造并通过测试。' }] } } },
+      { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+    ],
+  ])
+  assert.equal(digest, '需求：这是需求背景。\n进展：改造已完成并通过测试。')
 })
 
 test('carries the group summary only into a session first conversation', () => {

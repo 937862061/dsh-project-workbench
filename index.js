@@ -311,6 +311,120 @@ export function deriveGroupSummary(sessionEventLists) {
   return supplementGroupSummary('', sessionEventLists, undefined)
 }
 
+/**
+ * Resolve the summary generation mode from plugin config. Defaults to the
+ * deterministic rule-based mode; only the explicit `"llm"` value opts in.
+ * @param config - plugin config.
+ * @returns `'llm'` or `'rule'`.
+ */
+function summaryModeOf(config) {
+  return config?.summaryMode === 'llm' ? 'llm' : 'rule'
+}
+
+/**
+ * Build the one-shot prompt for LLM summary mode. The model returns the same
+ * 需求/进展 digest the rule mode maintains: two complete lines within the
+ * budget, key progress only, never truncated with an ellipsis.
+ * @param groupName - the requirement group name.
+ * @param excerpts - per-session material lines (requests + replies).
+ * @param maxChars - total character budget for the digest.
+ * @returns the prompt text.
+ */
+export function llmSummaryPrompt(groupName, excerpts, maxChars = SUMMARY_MAX_CHARS) {
+  return [
+    `你是“项目工作台”的组摘要助手。请根据下面需求组“${groupName}”各会话的对话材料，归纳一份组摘要。`,
+    '输出要求：',
+    `- 只输出两行：第一行 \`需求：…\`，第二行 \`进展：…\`，不要输出其他内容。`,
+    `- “需求”用一句完整的话概括该组要解决的核心问题；“进展”只写最近一次关键进展，不要罗列细节。`,
+    `- 整份摘要（含“需求：”“进展：”前缀）不超过 ${maxChars} 字；每一句都必须完整，禁止用“…”截断。`,
+    '=== 会话材料 ===',
+    ...excerpts,
+  ].join('\n')
+}
+
+/**
+ * Per-session material for the LLM summary: each progress turn's request and
+ * final reply, newest first, capped so the one-shot prompt stays bounded.
+ * @param events - session events.
+ * @param maxTurns - how many progress turns to include.
+ * @returns material lines, or [] when the session has no progress turns.
+ */
+function sessionExcerpts(events, maxTurns = 5) {
+  return collectTurns(events)
+    .filter(turnCountsAsProgress)
+    .slice(-maxTurns)
+    .map(turn => `- 请求：${turn.request}\n  回复：${turn.finalReply}`)
+}
+
+/**
+ * Extract the text delta of one model stream chunk, tolerating the common
+ * chunk shapes so the bundle needs no dsh-llm import.
+ * @param chunk - one streamed chunk.
+ * @returns the text delta, or '' when the chunk carries none.
+ */
+function chunkText(chunk) {
+  const delta = chunk?.delta
+  if (typeof delta?.content === 'string') return delta.content
+  if (typeof chunk?.text === 'string') return chunk.text
+  if (Array.isArray(chunk?.content)) {
+    return chunk.content.map(block => block?.type === 'text' ? block.text : '').join('')
+  }
+  return ''
+}
+
+/**
+ * Keep only the 需求/进展 lines the model returned and fit them into the
+ * budget with complete sentences — never mid-sentence cuts or an ellipsis.
+ * @param text - the raw model output.
+ * @param maxChars - total character budget.
+ * @returns the normalized digest, or '' when no line matched.
+ */
+function normalizeLlmSummary(text, maxChars) {
+  const lines = String(text ?? '').split('\n')
+    .map(line => line.trim())
+    .filter(line => /^(需求|进展)：/.test(line))
+    .slice(0, 2)
+  if (lines.length === 0) return ''
+  return trimToBudget(lines.join('\n'), maxChars)
+}
+
+/**
+ * LLM summary mode: ask the configured model to condense the group sessions
+ * into the 需求/进展 digest. Returns undefined when the llm service or a
+ * configured model is unavailable, or when the model returns nothing usable,
+ * so the caller falls back to the rule-based digest.
+ * @param ctx - Cordis context with the llm service.
+ * @param config - plugin config (`summaryModel` = "provider/model").
+ * @param groupName - the requirement group name.
+ * @param sessionEventLists - the events array of each group session.
+ * @returns the model-generated digest, or undefined on any failure.
+ */
+export async function summarizeWithLlm(ctx, config, groupName, sessionEventLists) {
+  const llm = ctx?.get?.('llm')
+  if (llm === undefined || typeof llm.stream !== 'function') return undefined
+  const model = config?.summaryModel
+  if (typeof model !== 'string') return undefined
+  const slash = model.indexOf('/')
+  if (slash <= 0 || slash === model.length - 1) return undefined
+  const excerpts = []
+  for (const events of sessionEventLists) {
+    if (Array.isArray(events)) excerpts.push(...sessionExcerpts(events))
+  }
+  if (excerpts.length === 0) return undefined
+  const messages = [{ role: 'user', content: [{ type: 'text', text: llmSummaryPrompt(groupName, excerpts, SUMMARY_MAX_CHARS) }] }]
+  let text = ''
+  for await (const chunk of llm.stream({
+    provider: model.slice(0, slash),
+    model: model.slice(slash + 1),
+    messages,
+    temperature: 0,
+    maxTokens: 512,
+  })) {
+    text += chunkText(chunk)
+  }
+  return normalizeLlmSummary(text, SUMMARY_MAX_CHARS)
+}
+
 function createContextMessage(text) {
   return Object.freeze({
     id: randomUUID(),
@@ -372,7 +486,7 @@ function readJson(req) {
  * Register local browser persistence and add group-summary context before a model request.
  * @param ctx - Cordis context with the Web server service.
  */
-export function apply(ctx) {
+export function apply(ctx, config = {}) {
   const desktopProfiles = ctx.get('desktopProfiles')
   const filePath = stateFilePath(desktopProfiles?.current.dir)
   let state = readState(filePath)
@@ -476,8 +590,10 @@ export function apply(ctx) {
   // reply. The summary always keeps exactly one 需求 and one 进展, never a
   // growing per-session log. Status inquiries, chit-chat, and unrelated Q&A
   // never refresh it. It is persisted, and new group sessions start from the
-  // freshest background. Best-effort: a failure must never break the loop.
-  ctx.on('session/event', (session, event) => {
+  // freshest background. In `llm` mode the digest is generated by the
+  // configured model and falls back to the rule digest on any failure.
+  // Best-effort: a failure must never break the loop.
+  ctx.on('session/event', async (session, event) => {
     try {
       if (event?.type !== 'turn/end') return
       // Status inquiries, chit-chat, and unrelated Q&A do not change the
@@ -490,15 +606,24 @@ export function apply(ctx) {
           ? agent.session.events
           : undefined
       }
+      const mode = summaryModeOf(config)
       let changed = false
       for (const project of Object.values(state.projects)) {
         for (const group of project.groups) {
           if (group.archivedAt !== null || !group.sessionIds.includes(session.id)) continue
-          const next = supplementGroupSummary(
-            group.memory.summary,
-            group.sessionIds.map(id => eventsOf(id)).filter(Boolean),
-            session.events,
-          )
+          const events = group.sessionIds.map(id => eventsOf(id)).filter(Boolean)
+          let next
+          if (mode === 'llm') {
+            // LLM mode is best-effort: any failure falls back to the rule digest.
+            try {
+              next = await summarizeWithLlm(ctx, config, group.name, events)
+            } catch (error) {
+              ctx.logger.warn(`project-workbench: llm summary failed, falling back to rule mode: ${String(error)}`)
+            }
+          }
+          if (next === undefined || !next) {
+            next = supplementGroupSummary(group.memory.summary, events, session.events)
+          }
           if (next === group.memory.summary) continue
           group.memory = { ...group.memory, summary: next }
           changed = true
