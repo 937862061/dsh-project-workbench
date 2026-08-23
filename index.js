@@ -25,6 +25,12 @@ const GROUP_SUMMARY_MAX_CHARS = 600
 const GROUP_SUMMARY_EXCERPT_CHARS = 120
 /** A reply at least this long counts as a substantive progress note. */
 const PROGRESS_REPLY_MIN_CHARS = 60
+/** A sentence at least this long counts as a real progress note. */
+const PROGRESS_SENTENCE_MIN_CHARS = 10
+/** Hard cap for the condensed single-line progress note. */
+const PROGRESS_REPLY_MAX_CHARS = 80
+/** Acknowledgment openers that never carry progress. */
+const ACK_OPENER = /^(好的|好，|明白了|收到|嗯，|让我先|我先)/
 /**
  * Request phrases that ask about the project instead of doing work: status
  * inquiries, summaries, and overviews never refresh the summary. Best-effort
@@ -170,6 +176,23 @@ function truncateText(text, maxChars) {
 }
 
 /**
+ * Reduce a note to its key sentence: collapse whitespace to one line and
+ * keep the first substantive sentence, skipping short acknowledgments, so
+ * the summary stays compact and never lists details. Never invents content.
+ * @param text - the raw note text.
+ * @param maxChars - hard cap; longer sentences are truncated with an ellipsis.
+ * @returns the condensed single-line note, or '' when empty.
+ */
+function condenseText(text, maxChars) {
+  const singleLine = String(text ?? '').replace(/\s+/g, ' ').trim()
+  if (!singleLine) return ''
+  const sentences = singleLine.split(/(?<=[。！？!?])/).map(part => part.trim()).filter(Boolean)
+  const key = sentences.find(part => part.length >= PROGRESS_SENTENCE_MIN_CHARS && !ACK_OPENER.test(part))
+    ?? sentences[0] ?? ''
+  return truncateText(key, maxChars)
+}
+
+/**
  * Whether a turn counts as progress: the request is not a project status
  * inquiry, and the turn either used a tool or produced a substantive reply.
  * Status inquiries, chit-chat, and unrelated Q&A return false so they never
@@ -195,88 +218,85 @@ export function turnAdvancesRequirement(events, turnNumber) {
 }
 
 /**
- * Request text of a session's FIRST progress turn, capped.
+ * Request text of a session's FIRST progress turn, condensed to its key
+ * sentence so the summary stays one line per label.
  * @param events - session events.
- * @param maxChars - hard cap; longer texts are truncated with an ellipsis.
+ * @param maxChars - hard cap; longer sentences are truncated with an ellipsis.
  * @returns the opening request, or '' when the session never worked on the requirement.
  */
 function firstProgressRequest(events, maxChars = GROUP_SUMMARY_EXCERPT_CHARS) {
   const turn = collectTurns(events).find(turnCountsAsProgress)
-  return turn === undefined ? '' : truncateText(turn.request, maxChars)
+  return turn === undefined ? '' : condenseText(turn.request, maxChars)
 }
 
 /**
- * Final reply of a session's LAST progress turn, capped. Status answers and
- * chit-chat after the last real work never replace the recorded progress.
+ * Final reply of a session's LAST progress turn, condensed to its key
+ * sentence. Status answers and chit-chat after the last real work never
+ * replace the recorded progress, and detail lists are not carried in.
  * @param events - session events.
- * @param maxChars - hard cap; longer texts are truncated with an ellipsis.
+ * @param maxChars - hard cap; longer sentences are truncated with an ellipsis.
  * @returns the latest progress reply, or '' when the session has no progress turn.
  */
-function lastProgressReply(events, maxChars = GROUP_SUMMARY_EXCERPT_CHARS) {
+function lastProgressReply(events, maxChars = PROGRESS_REPLY_MAX_CHARS) {
   const progressTurns = collectTurns(events).filter(turnCountsAsProgress)
   const last = progressTurns[progressTurns.length - 1]
-  return last === undefined ? '' : truncateText(last.finalReply, maxChars)
+  return last === undefined ? '' : condenseText(last.finalReply, maxChars)
 }
 
 /**
- * Update an existing group summary ON THE BASIS of its current content. The
- * digest stays a compact structured summary the model can read efficiently:
- * one `需求：` line per session (its first progress request) with the
- * session's `进展：` line refreshed in place to the latest progress reply.
- * Status inquiries and chit-chat never appear. New sessions append their
- * block; the original lines are preserved and refined — never rebuilt from
- * scratch, never simply overwritten.
+ * Collapse the group digest to a SINGLE 需求/进展 pair and update it in place.
+ * 需求 stays the group's original requirement (preserved once set; otherwise
+ * taken from the first session's first progress request). 进展 is refreshed
+ * only from the conversation that just ended — when its finished turn really
+ * advanced the requirement — and otherwise keeps the current value. The final
+ * summary always carries exactly one 需求 and one 进展 line, so the model reads
+ * it in one glance; it is refined in place, never appended per session.
  * @param previous - the current summary text ('' for a brand-new group).
- * @param sessionEventLists - the events array of each group session.
- * @param maxChars - hard cap; the oldest 进展 lines are dropped first to stay within it.
- * @returns the updated structured summary.
+ * @param sessionEventLists - the events array of each group session (requirement fallback).
+ * @param turnSessionEvents - the events of the conversation that just ended (progress source).
+ * @param maxChars - hard cap for the composed text.
+ * @returns the updated single-pair summary, or '' when there is nothing to summarize.
  */
-export function supplementGroupSummary(previous, sessionEventLists, maxChars = GROUP_SUMMARY_MAX_CHARS) {
-  const lines = typeof previous === 'string' && previous.trim() ? previous.trim().split('\n') : []
-  for (const events of sessionEventLists) {
-    if (!Array.isArray(events)) continue
-    const requirement = firstProgressRequest(events)
-    if (!requirement) continue
-    const reqLine = `需求：${requirement}`
-    const progress = lastProgressReply(events) || '（尚无回复）'
-    const progLine = `进展：${progress}`
-    const reqIndex = lines.findIndex(line => line === reqLine)
-    if (reqIndex >= 0) {
-      // The session is already in the digest: refresh its 进展 line in place
-      // (the first 进展 line inside its block), so the digest evolves instead
-      // of growing unbounded or being overwritten.
-      const blockEnd = lines.findIndex((line, index) => index > reqIndex && line.startsWith('需求：'))
-      const block = blockEnd < 0 ? lines.slice(reqIndex + 1) : lines.slice(reqIndex + 1, blockEnd)
-      const progOffset = block.findIndex(line => line.startsWith('进展：'))
-      if (progOffset >= 0) lines[reqIndex + 1 + progOffset] = progLine
-      else lines.splice(reqIndex + 1, 0, progLine)
-    } else {
-      // A session that just joined the group: append its 需求/进展 block.
-      lines.push(reqLine, progLine)
+export function supplementGroupSummary(previous, sessionEventLists, turnSessionEvents = undefined, maxChars = GROUP_SUMMARY_MAX_CHARS) {
+  const base = typeof previous === 'string' && previous.trim() ? previous.trim() : ''
+  let requirement = /^需求：\s*(.*)$/m.exec(base)?.[1]?.trim() ?? ''
+  if (!requirement) {
+    for (const events of sessionEventLists) {
+      if (!Array.isArray(events)) continue
+      const opening = firstProgressRequest(events)
+      if (opening) { requirement = opening; break }
     }
   }
-  // Stay within the cap: drop the oldest 进展 lines first, keeping every
-  // 需求 line and the newest progress.
-  let text = lines.join('\n')
-  while (text.length > maxChars) {
-    const drop = lines.findIndex(line => line.startsWith('进展：'))
-    if (drop < 0) break
-    lines.splice(drop, 1)
-    text = lines.join('\n')
+  let progress = /^进展：\s*(.*)$/m.exec(base)?.[1]?.trim() ?? ''
+  if (Array.isArray(turnSessionEvents)) {
+    const fresh = lastProgressReply(turnSessionEvents)
+    if (fresh) progress = fresh
+  } else if (!progress) {
+    // No explicit turn source (initial composition): take the last progress
+    // reply found across the group sessions.
+    for (const events of sessionEventLists) {
+      if (!Array.isArray(events)) continue
+      const fresh = lastProgressReply(events)
+      if (fresh) progress = fresh
+    }
   }
-  if (!text) return ''
+  if (!requirement && !progress) return ''
+  const lines = []
+  if (requirement) lines.push(`需求：${requirement}`)
+  lines.push(`进展：${progress || '（尚无回复）'}`)
+  const text = lines.join('\n')
   return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`
 }
 
 /**
  * Initial composition for a brand-new group: same as supplementing from an
- * empty base (per-session opening request plus latest reply).
+ * empty base (first session's opening request plus latest progress reply).
  * @param sessionEventLists - the events array of each group session.
  * @param maxChars - hard cap for the composed text.
- * @returns the composed summary, or '' when no session has an opening request.
+ * @returns the composed single-pair summary, or '' when no session worked on the requirement.
  */
 export function deriveGroupSummary(sessionEventLists, maxChars = GROUP_SUMMARY_MAX_CHARS) {
-  return supplementGroupSummary('', sessionEventLists, maxChars)
+  return supplementGroupSummary('', sessionEventLists, undefined, maxChars)
 }
 
 function createContextMessage(text) {
@@ -439,12 +459,12 @@ export function apply(ctx) {
   })
 
   // Auto-maintained group memory: after a turn that actually worked on the
-  // requirement, refresh the group summary ON TOP of its current content —
-  // each session's 进展 line is updated in place and newly joined sessions
-  // append their block, so the digest evolves instead of being rebuilt from
-  // scratch. Status inquiries, chit-chat, and unrelated Q&A never refresh it.
-  // It is persisted, and new group sessions start from the freshest
-  // background. Best-effort: a failure must never break the session loop.
+  // requirement, refresh the group's single 需求/进展 digest — the 需求 line is
+  // preserved, the 进展 line is replaced by this conversation's latest progress
+  // reply. The summary always keeps exactly one 需求 and one 进展, never a
+  // growing per-session log. Status inquiries, chit-chat, and unrelated Q&A
+  // never refresh it. It is persisted, and new group sessions start from the
+  // freshest background. Best-effort: a failure must never break the loop.
   ctx.on('session/event', (session, event) => {
     try {
       if (event?.type !== 'turn/end') return
@@ -465,6 +485,7 @@ export function apply(ctx) {
           const next = supplementGroupSummary(
             group.memory.summary,
             group.sessionIds.map(id => eventsOf(id)).filter(Boolean),
+            session.events,
           )
           if (next === group.memory.summary) continue
           group.memory = { ...group.memory, summary: next }

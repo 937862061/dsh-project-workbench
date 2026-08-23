@@ -328,12 +328,11 @@ test('regenerates group memory after each turn and persists it without touching 
   assert.match(host, /writeState\(filePath, state\)/)
 })
 
-test('supplements the existing summary on top of its content instead of overwriting it', () => {
+test('keeps a single 需求/进展 pair and updates it in place instead of appending per session', () => {
   const sessionA = [
     { type: 'turn/start', data: { turn: 1 } },
     { type: 'user/message', data: { content: [{ type: 'text', text: '登录模块重构的需求背景。' }] } },
     { type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'apply_patch', arguments: '{}' } },
-    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '已梳理现状。' }] } } },
     { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '已完成登录改造并通过测试。' }] } } },
     { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
   ]
@@ -344,18 +343,19 @@ test('supplements the existing summary on top of its content instead of overwrit
     { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '接口文档已补充。' }] } } },
     { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
   ]
-  // Build the digest once (empty base), then supplement it with a newer turn.
+  // The digest always has exactly ONE 需求 and ONE 进展.
   const first = deriveGroupSummary([sessionA])
   assert.match(first, /需求：登录模块重构的需求背景。/)
   assert.match(first, /进展：已完成登录改造并通过测试。/)
-  // Session B joins later: its 需求/进展 block is appended (补充).
-  const updated = supplementGroupSummary(first, [sessionB])
+  assert.equal(first.match(/需求：/g)?.length, 1)
+  assert.equal(first.match(/进展：/g)?.length, 1)
+  // A later conversation refreshes the single 进展 in place; 需求 stays.
+  const updated = supplementGroupSummary(first, [sessionA, sessionB], sessionB)
   assert.match(updated, /需求：登录模块重构的需求背景。/)
-  assert.match(updated, /进展：已完成登录改造并通过测试。/)
-  assert.match(updated, /需求：补充接口文档。/)
   assert.match(updated, /进展：接口文档已补充。/)
-  // A newer turn for session A refreshes its 进展 line IN PLACE (修改),
-  // while the rest of the digest stays untouched.
+  assert.equal(updated.match(/需求：/g)?.length, 1)
+  assert.equal(updated.match(/进展：/g)?.length, 1)
+  // A newer progress turn for session A refreshes the pair again.
   const sessionAnew = [
     { type: 'turn/start', data: { turn: 1 } },
     { type: 'user/message', data: { content: [{ type: 'text', text: '登录模块重构的需求背景。' }] } },
@@ -363,14 +363,22 @@ test('supplements the existing summary on top of its content instead of overwrit
     { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '性能测试通过。' }] } } },
     { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
   ]
-  const refreshed = supplementGroupSummary(updated, [sessionAnew])
-  assert.match(refreshed, /需求：登录模块重构的需求背景。/)
+  const refreshed = supplementGroupSummary(updated, [sessionA, sessionB], sessionAnew)
   assert.match(refreshed, /进展：性能测试通过。/)
-  assert.doesNotMatch(refreshed, /进展：已完成登录改造并通过测试。/)
-  assert.match(refreshed, /进展：接口文档已补充。/)
-  // No new information means the summary is returned unchanged (dedupe).
-  assert.equal(supplementGroupSummary(refreshed, [sessionAnew]), refreshed)
-  // Empty base and no sessions stay empty.
+  assert.doesNotMatch(refreshed, /进展：接口文档已补充。/)
+  assert.equal(refreshed.match(/需求：/g)?.length, 1)
+  assert.equal(refreshed.match(/进展：/g)?.length, 1)
+  // No new progress means the digest is returned unchanged (dedupe).
+  assert.equal(supplementGroupSummary(refreshed, [sessionA, sessionB], sessionAnew), refreshed)
+  // An old multi-line digest collapses to the preserved requirement + new progress.
+  const messy = '需求：旧需求\n进展：旧进展\n需求：另一个需求\n进展：另一个进展'
+  const collapsed = supplementGroupSummary(messy, [sessionA], sessionA)
+  assert.match(collapsed, /需求：旧需求/)
+  assert.doesNotMatch(collapsed, /另一个需求/)
+  assert.match(collapsed, /进展：已完成登录改造并通过测试。/)
+  assert.equal(collapsed.match(/需求：/g)?.length, 1)
+  assert.equal(collapsed.match(/进展：/g)?.length, 1)
+  // Empty group has no summary.
   assert.equal(supplementGroupSummary('', [[]]), '')
   assert.equal(supplementGroupSummary('', [null, 'x']), '')
 })
@@ -417,6 +425,26 @@ test('skips status inquiries, chit-chat, and unrelated Q&A when updating the sum
   assert.equal(turnAdvancesRequirement(analysis, 1), true)
 })
 
+test('condenses the progress note to a single key sentence', () => {
+  const events = [
+    { type: 'turn/start', data: { turn: 1 } },
+    { type: 'user/message', data: { content: [{ type: 'text', text: '实现登录模块。' }] } },
+    { type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'apply_patch', arguments: '{}' } },
+    { type: 'assistant/message', data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: '好的，我先看看。\n已完成登录改造并通过测试。\n\n主要改动：\n- 新增 login.ts\n- 调整鉴权\n- 补充用例' }] } } },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  const summary = deriveGroupSummary([events])
+  // The key sentence becomes the single-line 进展; the acknowledgment and the
+  // detail list never leak in.
+  assert.match(summary, /进展：已完成登录改造并通过测试。/)
+  assert.doesNotMatch(summary, /主要改动/)
+  assert.doesNotMatch(summary, /login\.ts/)
+  assert.doesNotMatch(summary, /好的，我先看看/)
+  const progressLine = summary.split('\n').find(line => line.startsWith('进展：'))
+  assert.ok(progressLine !== undefined)
+  assert.ok(!progressLine.includes('\n'))
+})
+
 test('keeps an auto-updated summary plus a manual notes pane and refreshes after a group conversation', () => {
   assert.match(client, /const LAYERS = \['summary', 'notes'\]/)
   assert.match(client, /notes: '备注'/)
@@ -428,4 +456,32 @@ test('keeps an auto-updated summary plus a manual notes pane and refreshes after
   // The pane re-pulls the host state once a group session finishes running.
   assert.match(client, /const runningSessionIds = useMemo/)
   assert.match(client, /loadRemoteData\(\)\.then\(remote =>/)
+})
+
+test('formats the summary and notes for display with a view/edit toggle', () => {
+  // Self-contained lightweight markup (no ui-primitives dependency).
+  assert.match(client, /function inlineMarkup/)
+  assert.match(client, /function renderRichLines/)
+  assert.match(client, /function renderSummary/)
+  // The summary renders its structured 需求/进展 lines as labeled rows.
+  assert.match(client, /className: 'pw-memRow'/)
+  assert.match(client, /className: 'pw-memLabel'/)
+  // The notes render markdown-lite blocks.
+  assert.match(client, /className: 'pw-memCode'/)
+  assert.match(client, /pw-memHeading/)
+  assert.match(client, /pw-memList/)
+  // View mode by default; a toggle switches to the editable textarea.
+  assert.match(client, /const \[editing, setEditing\] = useState\(false\)/)
+  assert.match(client, /setEditing\(current => !current\)/)
+  assert.match(client, /editLayer: '编辑'/)
+  assert.match(client, /doneEditing: '完成'/)
+  assert.match(client, /className: 'pw-memoryRich'/)
+  // The content box fills the column and scrolls; actions stay pinned below.
+  assert.match(client, /\.pw-memoryRich\{display:grid;gap:6px;flex:1;min-height:0;overflow:auto/)
+  assert.doesNotMatch(client, /max-height:320px/)
+  assert.match(client, /\.pw-memoryActions\{display:flex;flex:none;gap:8px;margin-top:12px\}/)
+  // Multi-line progress stays inside its 进展 row instead of escaping it.
+  assert.match(client, /current\.lines\.push\(line\.trim\(\)\)/)
+  // No leftover inline layout styles on the action buttons.
+  assert.doesNotMatch(client, /marginTop: '12px'/)
 })

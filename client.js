@@ -35,7 +35,7 @@ window.__ModuleLoader__.load({
         archiveFailed: (done, failed) => `已归档 ${done} 个对话；${failed} 个对话未能归档。需求组保持未归档，可再次尝试。`,
         archivedGroup: (name, count) => `已归档“${name}”及其 ${count} 个对话。`, renamedGroup: name => `已将需求组改名为“${name}”。`,
         summary: '摘要', notes: '备注', memoryHintSummary: '摘要自动更新，并在组内每个会话的第一次对话时带入背景。', memoryHintNotes: '手动记录需要长期保留的信息；不会自动带入对话。', memoryPlaceholder: '记录当前需求的关键信息…',
-        copyLayer: '复制', copied: '已复制', backToWorkbench: '返回工作台', justNow: '刚刚', minutesAgo: count => `${count}分钟`, hoursAgo: count => `${count}小时`, daysAgo: count => `${count}天`, monthsAgo: count => `${count}个月`, yearsAgo: count => `${count}年`,
+        copyLayer: '复制', copied: '已复制', editLayer: '编辑', doneEditing: '完成', backToWorkbench: '返回工作台', justNow: '刚刚', minutesAgo: count => `${count}分钟`, hoursAgo: count => `${count}小时`, daysAgo: count => `${count}天`, monthsAgo: count => `${count}个月`, yearsAgo: count => `${count}年`,
         removeFromGroup: '移出需求组', removedFromGroup: name => `已将“${name}”移出需求组，可添加到其他需求组。`,
       },
       en: {
@@ -57,7 +57,7 @@ window.__ModuleLoader__.load({
         archiveFailed: (done, failed) => `Archived ${done} conversation${done === 1 ? '' : 's'}; ${failed} could not be archived. The requirement group remains available to retry.`,
         archivedGroup: (name, count) => `Archived “${name}” and its ${count} conversation${count === 1 ? '' : 's'}.`, renamedGroup: name => `Renamed the requirement group to “${name}”.`,
         summary: 'Summary', notes: 'Notes', memoryHintSummary: 'The summary refreshes automatically and is carried into the first conversation of each group session.', memoryHintNotes: 'Manually maintained information that is never carried into conversations.', memoryPlaceholder: 'Record the important details for this requirement…',
-        copyLayer: 'Copy', copied: 'Copied', backToWorkbench: 'Back to workbench', justNow: 'now', minutesAgo: count => `${count}min`, hoursAgo: count => `${count}h`, daysAgo: count => `${count}d`, monthsAgo: count => `${count}mo`, yearsAgo: count => `${count}y`,
+        copyLayer: 'Copy', copied: 'Copied', editLayer: 'Edit', doneEditing: 'Done', backToWorkbench: 'Back to workbench', justNow: 'now', minutesAgo: count => `${count}min`, hoursAgo: count => `${count}h`, daysAgo: count => `${count}d`, monthsAgo: count => `${count}mo`, yearsAgo: count => `${count}y`,
         removeFromGroup: 'Remove from group', removedFromGroup: name => `Removed “${name}” from the group; it can be added to another group.`,
       },
     }
@@ -225,6 +225,11 @@ window.__ModuleLoader__.load({
         .pw-addMenu{display:grid;gap:2px;margin:2px 4px 10px;padding:5px;border:1px solid var(--pw-border);border-radius:10px;background:var(--dsw-alias-bg-base);box-shadow:0 10px 24px color-mix(in srgb,#0d1117 16%,transparent)}.pw-addOption{display:flex;min-width:0;min-height:32px;align-items:center;gap:8px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-text-l1);font:inherit;text-align:left;cursor:pointer}.pw-addOption:hover{background:var(--dsw-alias-button-floating-hover)}.pw-addOption:disabled{opacity:.45;cursor:not-allowed}.pw-addOptionTitle{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pw-addOptionTime{flex:none;font-size:11px;color:var(--pw-muted);font-variant-numeric:tabular-nums}.pw-addOption:focus-visible,.pw-menuItem:focus-visible{outline:2px solid var(--pw-accent);outline-offset:-2px}
         /* Native-style three-dot session row menu: rename / fork / archive. */
         .pw-sessionWrap{position:relative;display:flex;align-items:stretch;margin:2px 0}.pw-sessionWrap .pw-session{flex:1;min-width:0}.pw-sessionMenuWrap{position:relative;flex:none;display:flex;align-items:center}.pw-sessionMenuButton{flex:none;width:28px;min-height:38px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:var(--pw-muted);cursor:pointer}.pw-sessionMenuButton:hover{background:var(--dsw-alias-button-floating-hover);color:var(--dsw-alias-text-l1)}.pw-sessionMenu{position:absolute;z-index:5;top:calc(100% - 4px);right:0;display:grid;gap:2px;min-width:150px;padding:5px;border:1px solid var(--pw-border);border-radius:10px;background:var(--dsw-alias-bg-base);box-shadow:0 10px 24px color-mix(in srgb,#0d1117 16%,transparent)}.pw-menuItem{display:flex;min-height:32px;align-items:center;gap:8px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-text-l1);font:inherit;text-align:left;cursor:pointer}.pw-menuItem:hover{background:var(--dsw-alias-button-floating-hover)}.pw-sessionRenameInput{min-width:0;flex:1;height:34px;margin:3px 0;padding:0 9px;border:1px solid var(--pw-accent);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-text-l1);font:inherit;outline:2px solid color-mix(in srgb,var(--pw-accent) 18%,transparent);outline-offset:1px}
+      `
+      style.textContent += `
+        /* Formatted memory display: labeled 需求/进展 rows for the summary and
+           lightweight markdown for notes. */
+        .pw-memoryRich{display:grid;gap:6px;flex:1;min-height:0;overflow:auto;line-height:1.6;color:var(--dsw-alias-text-l1)}.pw-memRow{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--pw-border);border-radius:8px;background:var(--dsw-alias-bg-base)}.pw-memLabel{flex:none;margin-top:1px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--pw-accent) 12%,transparent);color:var(--pw-accent);font-size:11px;font-weight:700;line-height:18px}.pw-memContent{min-width:0;flex:1;overflow-wrap:anywhere;white-space:pre-wrap}.pw-memPara{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.pw-memPara.pw-memEmpty{color:var(--pw-muted)}.pw-memHeading{margin:2px 0;font-weight:700}.pw-memH1{font-size:15px}.pw-memH2{font-size:14px}.pw-memH3{font-size:13px}.pw-memList{margin:0;padding-left:18px}.pw-memList li{margin:2px 0}.pw-memCode{overflow:auto;padding:8px 10px;border:1px solid var(--pw-border);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-text-l1);font-family:var(--dsh-font-mono,monospace);font-size:12px;line-height:1.5;white-space:pre}.pw-memoryRich code{font-family:var(--dsh-font-mono,monospace);font-size:12px;background:var(--dsw-alias-button-floating-fill);padding:1px 4px;border-radius:4px}.pw-memoryRich strong{font-weight:700}.pw-memoryRich em{font-style:italic}.pw-memoryHint{flex:none;line-height:1.55}.pw-memoryActions{display:flex;flex:none;gap:8px;margin-top:12px}.pw-memoryActions .pw-copy,.pw-memoryActions .pw-edit,.pw-memAction{flex:1;min-width:0;height:38px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid var(--pw-border);border-radius:9px;font:inherit;font-size:13px;font-weight:600;line-height:1;cursor:pointer;transition:background .16s ease;background:transparent;color:var(--dsw-alias-text-l2)}.pw-memAction:hover{background:var(--dsw-alias-button-floating-hover);color:var(--dsw-alias-text-l1)}
       `
       document.head.appendChild(style)
     }
@@ -861,8 +866,123 @@ window.__ModuleLoader__.load({
       }, h(Icon, { name: 'folder', size: wide ? 16 : 18 }), h('span', { className: 'pw-sidebarActionLabel' }, copy.workbenchNav))
     }
 
+    // ---- Lightweight rich-text rendering for the memory layers ----
+    // Self-contained (no ui-primitives dependency): **bold**, *italic*,
+    // `inline code`, ``` code fences ```, #/# #/# # # headings, - / 1. lists.
+
+    // Inline markup on one text run; returns a string when there is none.
+    function inlineMarkup(text, keyPrefix) {
+      const pattern = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g
+      const parts = []
+      let last = 0
+      let match = null
+      let index = 0
+      while ((match = pattern.exec(text)) !== null) {
+        if (match.index > last) parts.push(text.slice(last, match.index))
+        const token = match[0]
+        if (token.startsWith('**')) parts.push(h('strong', { key: `${keyPrefix}-s${index++}` }, token.slice(2, -2)))
+        else if (token.startsWith('`')) parts.push(h('code', { key: `${keyPrefix}-c${index++}` }, token.slice(1, -1)))
+        else parts.push(h('em', { key: `${keyPrefix}-e${index++}` }, token.slice(1, -1)))
+        last = match.index + token.length
+      }
+      if (last < text.length) parts.push(text.slice(last))
+      if (parts.length === 0) return ''
+      if (parts.length === 1 && typeof parts[0] === 'string') return parts[0]
+      return h(React.Fragment, { key: keyPrefix }, ...parts)
+    }
+
+    // Block-level rendering of free-form text (notes and summary extras).
+    function renderRichLines(text) {
+      const blocks = []
+      const lines = String(text ?? '').split('\n')
+      let listType = null
+      let listItems = []
+      const flushList = () => {
+        if (listType === null) return
+        blocks.push(h(listType === 'ul' ? 'ul' : 'ol', { className: 'pw-memList', key: `pw-mem-list-${blocks.length}` },
+          ...listItems.map((item, itemIndex) => h('li', { key: itemIndex }, item))))
+        listType = null
+        listItems = []
+      }
+      let index = 0
+      while (index < lines.length) {
+        const line = lines[index]
+        const trimmed = line.trim()
+        if (trimmed.startsWith('```')) {
+          flushList()
+          const code = []
+          index += 1
+          while (index < lines.length && !lines[index].trim().startsWith('```')) { code.push(lines[index]); index += 1 }
+          index += 1
+          blocks.push(h('pre', { className: 'pw-memCode', key: `pw-mem-code-${blocks.length}` }, h('code', null, code.join('\n'))))
+          continue
+        }
+        const heading = /^(#{1,3})\s+(.*)$/.exec(trimmed)
+        if (heading !== null) {
+          flushList()
+          blocks.push(h('div', { className: `pw-memHeading pw-memH${heading[1].length}`, key: `pw-mem-h-${blocks.length}` },
+            inlineMarkup(heading[2], `pw-mem-h-${blocks.length}`)))
+          index += 1
+          continue
+        }
+        const bullet = /^[-*]\s+(.*)$/.exec(trimmed)
+        const numbered = /^\d+[.)]\s+(.*)$/.exec(trimmed)
+        if (bullet !== null || numbered !== null) {
+          const type = bullet !== null ? 'ul' : 'ol'
+          if (listType !== type) flushList()
+          listType = type
+          listItems.push(inlineMarkup((bullet ?? numbered)[1], `pw-mem-li-${index}`))
+          index += 1
+          continue
+        }
+        flushList()
+        if (!trimmed) { index += 1; continue }
+        blocks.push(h('p', { className: 'pw-memPara', key: `pw-mem-p-${blocks.length}` }, inlineMarkup(line, `pw-mem-p-${blocks.length}`)))
+        index += 1
+      }
+      flushList()
+      if (blocks.length === 0) blocks.push(h('p', { className: 'pw-memPara pw-memEmpty', key: 'pw-mem-empty' }, '—'))
+      return blocks
+    }
+
+    // The auto-maintained summary is structured (需求：… / 进展：…): render those
+    // labels as rows whose content keeps every following line inside the same
+    // box (multi-line progress stays under its 进展 label), everything else as
+    // rich paragraphs.
+    function renderSummary(text) {
+      const rows = []
+      const extra = []
+      let current = null
+      let rowIndex = 0
+      const flush = () => {
+        if (current === null) return
+        rows.push(h('div', { className: 'pw-memRow', key: `pw-mem-row-${rowIndex}` },
+          h('span', { className: 'pw-memLabel' }, current.label),
+          h('span', { className: 'pw-memContent' }, inlineMarkup(current.lines.join('\n'), `pw-mem-row-${rowIndex}`))))
+        rowIndex += 1
+        current = null
+      }
+      for (const line of String(text ?? '').split('\n')) {
+        const structured = /^(需求|进展)：\s*(.*)$/.exec(line)
+        if (structured !== null) {
+          flush()
+          current = { label: structured[1], lines: [structured[2]] }
+        } else if (current !== null && line.trim()) {
+          current.lines.push(line.trim())
+        } else if (current === null && line.trim()) {
+          extra.push(line)
+        }
+      }
+      flush()
+      const nodes = [...rows]
+      if (extra.length > 0) nodes.push(...renderRichLines(extra.join('\n')))
+      if (nodes.length === 0) nodes.push(h('p', { className: 'pw-memPara pw-memEmpty', key: 'pw-mem-empty' }, '—'))
+      return nodes
+    }
+
     function MemoryPane({ memory, layer, setLayer, onClose, onChange, copy }) {
       const [copied, setCopied] = useState(false)
+      const [editing, setEditing] = useState(false)
       const value = memory[layer] ?? ''
       const copyLayer = async () => {
         const label = copy[layer] ?? copy.groupMemory
@@ -878,12 +998,23 @@ window.__ModuleLoader__.load({
         h('header', { className: 'pw-memoryHeader' }, h('button', { type: 'button', className: 'pw-back', onClick: onClose, 'aria-label': copy.backToWorkbench }, h(Icon, { name: 'chevronLeft', size: 18 })), h('span', { className: 'pw-memoryTitle' }, copy.groupMemory)),
         h('div', { className: 'pw-tabs', role: 'tablist' }, ...LAYERS.map(key => h('button', {
           key, type: 'button', role: 'tab', className: 'pw-tab', 'data-active': layer === key,
-          'aria-selected': layer === key, onClick: () => setLayer(key),
+          'aria-selected': layer === key, onClick: () => { setLayer(key); setEditing(false) },
         }, copy[key]))),
         h('div', { className: 'pw-memoryBody' },
           h('p', { className: 'pw-memoryHint' }, layer === 'summary' ? copy.memoryHintSummary : copy.memoryHintNotes),
-          h('textarea', { className: 'pw-textarea', value, placeholder: copy.memoryPlaceholder, onChange: event => onChange(layer, event.target.value) }),
-          h('button', { type: 'button', className: 'pw-copy', onClick: () => { void copyLayer() } }, copied ? copy.copied : copy.copyLayer))
+          editing
+            ? h('textarea', {
+              className: 'pw-textarea', value, placeholder: copy.memoryPlaceholder, autoFocus: true,
+              onChange: event => onChange(layer, event.target.value),
+              onKeyDown: event => { if (event.key === 'Escape') { event.preventDefault(); setEditing(false) } },
+            })
+            : h('div', { className: 'pw-memoryRich', 'data-layer': layer },
+              layer === 'summary' ? renderSummary(value) : renderRichLines(value)),
+          h('div', { className: 'pw-memoryActions' },
+            h('button', { type: 'button', className: 'pw-copy pw-memAction', onClick: () => { void copyLayer() } },
+              copied ? copy.copied : copy.copyLayer),
+            h('button', { type: 'button', className: 'pw-edit pw-memAction', onClick: () => setEditing(current => !current) },
+              editing ? copy.doneEditing : copy.editLayer)))
       )
     }
 
