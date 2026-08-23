@@ -177,7 +177,7 @@ window.__ModuleLoader__.load({
         .pw-createGroup{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;margin:4px 4px 8px;padding:8px;border:1px solid color-mix(in srgb,var(--pw-accent) 36%,var(--pw-border));border-radius:10px;background:var(--dsw-alias-bg-base)}.pw-createGroup input{min-width:0;height:34px;padding:0 9px;border:1px solid var(--pw-border);border-radius:7px;background:transparent;color:var(--dsw-alias-text-l1);font:inherit}.pw-createGroup input:focus{border-color:var(--pw-accent);outline:2px solid color-mix(in srgb,var(--pw-accent) 22%,transparent);outline-offset:1px}.pw-formButton{height:34px;padding:0 10px;border:1px solid var(--pw-border);border-radius:7px;background:transparent;color:var(--dsw-alias-text-l2);font:12px/1 inherit;font-weight:600;cursor:pointer}.pw-formButton:hover{background:var(--dsw-alias-button-floating-hover);color:var(--dsw-alias-text-l1)}.pw-formButton[type="submit"]{border-color:var(--pw-accent);background:var(--pw-accent);color:var(--dsw-alias-bg-base,#fff)}.pw-formButton:disabled{opacity:.45;cursor:not-allowed}.pw-groupMenu{display:grid;gap:8px;margin:4px 4px 8px;padding:10px;border:1px solid var(--pw-border);border-radius:10px;background:var(--dsw-alias-bg-base)}.pw-menuLabel{color:var(--pw-muted);font-size:11px;font-weight:700}.pw-statusChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.pw-menuStatus{display:inline-flex;min-width:0;align-items:center;justify-content:center;gap:5px;height:32px;padding:0 5px;border:1px solid var(--pw-border);border-radius:7px;background:transparent;color:var(--dsw-alias-text-l2);font:11px/1 inherit;cursor:pointer}.pw-menuStatus[data-selected="true"]{border-color:var(--pw-accent);background:color-mix(in srgb,var(--pw-accent) 10%,transparent);color:var(--dsw-alias-text-l1)}.pw-menuStatus .pw-dot{width:6px;height:6px;box-shadow:none}.pw-archiveAction{display:flex;align-items:center;justify-content:center;gap:7px;height:34px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary,#c73a3a) 38%,var(--pw-border));border-radius:8px;background:transparent;color:var(--dsw-alias-state-error-primary,#c73a3a);font:12px/1 inherit;font-weight:600;cursor:pointer}.pw-archiveAction:hover{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#c73a3a) 9%,transparent)}.pw-archiveAction:disabled{opacity:.48;cursor:not-allowed}
         .pw-session{min-height:38px;padding:8px 10px;gap:9px;border-radius:9px;color:var(--dsw-alias-text-l2);transition:background .16s ease,color .16s ease}.pw-session:hover{background:var(--dsw-alias-button-floating-hover)}.pw-session .pw-dot{width:7px;height:7px;box-shadow:none}.pw-sessionTitle{font-weight:500}.pw-sessionTime{font-size:11px;font-variant-numeric:tabular-nums}.pw-empty{margin:2px 4px;padding:12px 8px;border-left:2px solid var(--pw-border);font-size:12px;line-height:1.6}.pw-footer{padding:12px 16px 16px;border-top:1px solid var(--pw-border)}.pw-primary{height:42px;border-color:var(--pw-accent);border-radius:10px;background:var(--pw-accent);color:var(--dsw-alias-bg-base,#fff);font-size:13px;font-weight:700;transition:filter .16s ease,transform .16s ease}.pw-primary:hover:not(:disabled){filter:brightness(.95)}.pw-primary:active:not(:disabled){transform:scale(.985)}.pw-primary:disabled{opacity:.42}
         .pw-memory{background:var(--pw-surface)}.pw-memoryHeader{min-height:64px;padding:12px 16px;border-bottom:1px solid var(--pw-border)}.pw-back{width:36px;height:36px;border-radius:9px;font-size:0}.pw-memoryTitle{font-size:16px;font-weight:700}.pw-tabs{padding:12px 16px 0;gap:5px}.pw-tab{height:32px;padding:0 4px;border:1px solid transparent;border-radius:8px;font-size:12px;font-weight:600}.pw-tab[data-active="true"]{border-color:var(--pw-border);background:var(--dsw-alias-bg-base)}.pw-memoryBody{padding:14px 16px 16px}.pw-memoryHint{line-height:1.55}.pw-textarea{padding:12px;border-color:var(--pw-border);border-radius:10px;background:var(--dsw-alias-bg-base);line-height:1.55}.pw-textarea:focus{border-color:var(--pw-accent);outline:2px solid color-mix(in srgb,var(--pw-accent) 22%,transparent);outline-offset:1px}.pw-copy{height:38px;border-color:var(--pw-border);border-radius:9px;background:var(--dsw-alias-button-floating-fill);font-weight:600}.pw-copy:hover{background:var(--dsw-alias-button-floating-hover)}
-        .pw-rail{top:18px;bottom:auto;width:36px;height:148px;gap:10px;border-radius:0 10px 10px 0;border-color:var(--pw-border);background:var(--pw-surface);writing-mode:initial;letter-spacing:0;flex-direction:column;font-size:11px;font-weight:700}.pw-rail span{writing-mode:vertical-rl;letter-spacing:.08em}.pw-rail:hover{background:var(--dsw-alias-button-floating-hover)}.pw-icon{display:block;flex:0 0 auto}@media (prefers-reduced-motion:reduce){.pw-panel *{transition:none!important}}
+        .pw-rail{top:auto;bottom:52px;left:8px;width:calc(100% - 16px);height:40px;gap:8px;justify-content:flex-start;padding:0 10px;border:0;border-radius:9px;background:transparent;color:var(--dsw-alias-text-l1);writing-mode:initial;letter-spacing:0;flex-direction:row;font-size:13px;font-weight:500;transition:background .16s ease}.pw-rail span{writing-mode:initial;letter-spacing:0}.pw-rail:hover{background:var(--dsw-alias-button-floating-hover)}.pw-rail[data-active="true"]{background:var(--dsw-alias-button-floating-hover);font-weight:600}.pw-rail:focus-visible{outline:2px solid var(--pw-accent);outline-offset:-2px}.pw-icon{display:block;flex:0 0 auto}@media (prefers-reduced-motion:reduce){.pw-panel *{transition:none!important}}
       `
       style.textContent += `
         .pw-project{position:relative}.pw-projectPicker{position:relative}.pw-projectTrigger{width:100%;min-height:40px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 11px;border:1px solid var(--pw-border);border-radius:10px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-text-l1);font:inherit;font-weight:600;cursor:pointer;transition:border-color .16s ease,background .16s ease}.pw-projectTrigger:hover,.pw-projectTrigger[data-open="true"]{border-color:var(--pw-accent);background:color-mix(in srgb,var(--pw-accent) 5%,var(--dsw-alias-bg-base))}.pw-projectTrigger:focus-visible,.pw-projectOption:focus-visible,.pw-formButton:focus-visible,.pw-confirmArchive:focus-visible,.pw-noticeClose:focus-visible{outline:2px solid var(--pw-accent);outline-offset:2px}.pw-projectName{min-width:0;overflow:hidden;text-align:left;text-overflow:ellipsis;white-space:nowrap}.pw-projectChevron{color:var(--pw-muted);transition:transform .16s ease}.pw-projectTrigger[data-open="true"] .pw-projectChevron{transform:rotate(180deg)}.pw-projectMenu{position:absolute;z-index:4;top:calc(100% + 6px);right:0;left:0;display:grid;gap:3px;max-height:212px;overflow:auto;padding:5px;border:1px solid var(--pw-border);border-radius:10px;background:var(--dsw-alias-bg-base);box-shadow:0 10px 24px color-mix(in srgb,#0d1117 16%,transparent)}.pw-projectOption{display:flex;min-height:34px;align-items:center;gap:8px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-text-l2);font:inherit;text-align:left;cursor:pointer}.pw-projectOption:hover,.pw-projectOption[aria-selected="true"]{background:color-mix(in srgb,var(--pw-accent) 10%,transparent);color:var(--dsw-alias-text-l1)}.pw-projectOption[aria-selected="true"]{font-weight:600}.pw-projectOptionMark{width:6px;height:6px;flex:0 0 auto;border-radius:999px;background:var(--pw-accent)}
@@ -212,7 +212,7 @@ window.__ModuleLoader__.load({
         const savedPaddingLeft = center.style.paddingLeft
         const savedBoxSizing = center.style.boxSizing
         center.style.boxSizing = 'border-box'
-        center.style.paddingLeft = `${collapsed ? 36 : 320}px`
+        center.style.paddingLeft = `${collapsed ? 0 : 320}px`
         return () => {
           observer.disconnect()
           center.style.paddingLeft = savedPaddingLeft
@@ -417,11 +417,14 @@ window.__ModuleLoader__.load({
         .filter(Boolean)
 
       const panelStyle = { left: `${left}px` }
+      const railStyle = { left: '8px', width: `${Math.max(left - 16, 0)}px` }
+      const workbenchToggle = h('button', {
+        ref: collapsed ? panelRef : null, className: 'pw-rail', style: railStyle, type: 'button',
+        onClick: () => setCollapsed(current => !current), 'aria-label': collapsed ? copy.expandWorkbench : copy.collapseWorkbench,
+        'aria-expanded': !collapsed, 'data-active': !collapsed,
+      }, h(Icon, { name: 'folder', size: 16 }), h('span', null, copy.workbench))
       if (collapsed) {
-        return h('button', {
-          ref: panelRef, className: 'pw-rail', style: panelStyle, type: 'button',
-          onClick: () => setCollapsed(false), 'aria-label': copy.expandWorkbench,
-        }, h(Icon, { name: 'folder', size: 16 }), h('span', null, copy.workbench))
+        return workbenchToggle
       }
 
       const summaryCount = selectedGroup === undefined ? 0 : memoryCount(selectedGroup.memory)
@@ -489,7 +492,9 @@ window.__ModuleLoader__.load({
       h('span', { className: 'pw-sessionTime' }, timeLabel(session.updatedAt, copy))))
 
       const memory = selectedGroup === undefined ? { summary: '', changes: '', evidence: '' } : selectedGroup.memory
-      return h('aside', { ref: panelRef, className: 'pw-panel', style: panelStyle, 'aria-label': copy.workbench },
+      return h(React.Fragment, null,
+        workbenchToggle,
+        h('aside', { ref: panelRef, className: 'pw-panel', style: panelStyle, 'aria-label': copy.workbench },
         h('header', { className: 'pw-header' },
           h('div', { className: 'pw-titleBlock' }, h('span', { className: 'pw-title' }, copy.workbench)),
           h('button', { type: 'button', className: 'pw-iconButton', onClick: () => setCollapsed(true), title: copy.collapseWorkbench, 'aria-label': copy.collapseWorkbench }, h(Icon, { name: 'chevronLeft', size: 18 }))),
@@ -533,7 +538,7 @@ window.__ModuleLoader__.load({
         }, creatingSession ? copy.creatingConversation : copy.createConversation)),
         memoryOpen ? h(MemoryPane, {
           memory, layer: memoryLayer, setLayer: setMemoryLayer, onClose: () => setMemoryOpen(false), onChange: updateMemory, copy,
-        }) : null)
+        }) : null))
     }
 
     function MemoryPane({ memory, layer, setLayer, onClose, onChange, copy }) {

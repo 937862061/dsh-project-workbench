@@ -23,6 +23,16 @@ test('adds only the additive shell overlay surface', () => {
   assert.match(client, /center\.style\.paddingLeft/)
 })
 
+test('keeps a settings-style workbench toggle available in both panel states', () => {
+  assert.match(client, /const workbenchToggle =/)
+  assert.match(client, /setCollapsed\(current => !current\)/)
+  assert.match(client, /center\.style\.paddingLeft = `\$\{collapsed \? 0 : 320\}px`/)
+  assert.match(client, /h\(React\.Fragment, null,\s*workbenchToggle/)
+  assert.match(client, /'data-active': !collapsed/)
+  assert.match(client, /\.pw-rail\[data-active="true"\]/)
+  assert.match(client, /\.pw-rail:focus-visible/)
+})
+
 test('persists group memory in the local host and keeps progressive layers in the browser', () => {
   assert.match(client, /localStorage/)
   assert.match(client, /project-workbench\/state/)
