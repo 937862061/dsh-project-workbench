@@ -310,19 +310,27 @@ test('auto-updates the group summary from every session: opening request plus la
   assert.ok(long.length <= 600)
 })
 
-test('regenerates group memory after each turn and persists it', () => {
+test('regenerates group memory after each turn and persists it without touching manual notes', () => {
   assert.match(host, /ctx\.on\('session\/event', \(session, event\) =>/)
   assert.match(host, /event\?\.type !== 'turn\/end'/)
   assert.match(host, /deriveGroupSummary\(/)
+  assert.match(host, /\{ \.\.\.group\.memory, summary: next \}/)
   assert.match(host, /writeState\(filePath, state\)/)
 })
 
-test('keeps a single auto-updated summary pane and refreshes it after a group conversation', () => {
-  assert.match(client, /memoryHintSummary/)
+test('carries the group summary only into a session first conversation', () => {
+  assert.match(host, /'agent\/pre-step', async \(\{ agent, messages, turn, step \}, next\)/)
+  assert.match(host, /turn !== 1 \|\| step !== 1/)
+})
+
+test('keeps an auto-updated summary plus a manual notes pane and refreshes after a group conversation', () => {
+  assert.match(client, /const LAYERS = \['summary', 'notes'\]/)
+  assert.match(client, /notes: '备注'/)
+  assert.match(client, /memoryHintNotes/)
   assert.doesNotMatch(client, /changes: '改动点'/)
   assert.doesNotMatch(client, /evidence: '证据'/)
-  assert.doesNotMatch(client, /LAYERS/)
-  assert.match(client, /onChange: event => onChange\('summary', event.target.value\)/)
+  assert.doesNotMatch(client, /memoryHintDetail/)
+  assert.match(client, /onChange: event => onChange\(layer, event.target.value\)/)
   // The pane re-pulls the host state once a group session finishes running.
   assert.match(client, /const runningSessionIds = useMemo/)
   assert.match(client, /loadRemoteData\(\)\.then\(remote =>/)

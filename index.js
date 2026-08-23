@@ -50,6 +50,7 @@ function normalizeGroup(value) {
     sessionIds: Array.isArray(value.sessionIds) ? [...new Set(value.sessionIds.filter(id => typeof id === 'string' && id.trim()))] : [],
     memory: {
       summary: asText(value.memory?.summary),
+      notes: asText(value.memory?.notes),
     },
   }
 }
@@ -177,7 +178,7 @@ function createContextMessage(text) {
 
 /**
  * Return the automatic, summary-level context for one active group session.
- * The single auto-maintained summary enters the request once per revision.
+ * The single auto-maintained summary enters a session's first request once per revision.
  * @param state - current normalized workbench state.
  * @param sessionId - native session identifier.
  * @param existingMessages - messages already visible in this session or entering this step.
@@ -327,9 +328,9 @@ export function apply(ctx) {
 
   // Auto-maintained group memory: after every turn in a group session,
   // regenerate the group summary from the group's real conversation content
-  // (opening requests plus latest replies) and persist it, so the next request
-  // in any group session carries the freshest background. Best-effort: a
-  // failure must never break the session loop.
+  // (opening requests plus latest replies) and persist it, so new group
+  // sessions start from the freshest background. Best-effort: a failure must
+  // never break the session loop.
   ctx.on('session/event', (session, event) => {
     try {
       if (event?.type !== 'turn/end') return
@@ -346,7 +347,7 @@ export function apply(ctx) {
           if (group.archivedAt !== null || !group.sessionIds.includes(session.id)) continue
           const next = deriveGroupSummary(group.sessionIds.map(id => eventsOf(id)).filter(Boolean))
           if (next === group.memory.summary) continue
-          group.memory = { summary: next }
+          group.memory = { ...group.memory, summary: next }
           changed = true
         }
       }
@@ -356,9 +357,11 @@ export function apply(ctx) {
     }
   })
 
-  ctx.on('agent/pre-step', async ({ agent, messages, step }, next) => {
+  // Carry the group summary only into a session's FIRST conversation so the
+  // session knows the background; later turns rely on the conversation itself.
+  ctx.on('agent/pre-step', async ({ agent, messages, turn, step }, next) => {
     const decision = await next()
-    if (decision.kind === 'reject' || step !== 1 || decision.messages.length === 0) return decision
+    if (decision.kind === 'reject' || turn !== 1 || step !== 1 || decision.messages.length === 0) return decision
     const context = memoryMessageForSession(
       state,
       String(agent.session.header.id),

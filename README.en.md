@@ -25,7 +25,7 @@ Project Workbench is a DSH sidebar plugin that groups the conversations of one r
 
 **Manage chats**: each chat's "⋯" menu lets you rename, fork (continue from the last step on a new line), archive, or remove it from the group (handy for moving it to another group). While a chat is running, its row shows the same live indicator as the native sidebar.
 
-**Take notes**: every group keeps a single, auto-updated summary. After each conversation the plugin regenerates it from the group sessions (each session's opening request plus its latest reply) and carries it into the group's next request automatically, so the model already knows the background; you can also edit the summary manually.
+**Take notes**: every group keeps a "summary" and "notes". The summary refreshes automatically and is carried into the **first conversation** of each group session so the session knows the background; it is never re-injected afterwards. Notes are maintained by you and are never carried into conversations.
 
 **Wrap up**: when the requirement is done, archive the group and its chats go with it.
 
@@ -76,11 +76,11 @@ The plugin has a browser half and a host half, integrated through public Cordis 
 
 **Data model**
 
-State is shaped as `projects[workspaceId].groups[]`; each requirement group carries `id`, `name`, `status` (in progress / review / completed), `archivedAt`, `sessionIds`, and `memory { summary }`. Browser storage is only an offline cache and migration source for older data.
+State is shaped as `projects[workspaceId].groups[]`; each requirement group carries `id`, `name`, `status` (in progress / review / completed), `archivedAt`, `sessionIds`, and `memory { summary, notes }`. Browser storage is only an offline cache and migration source for older data.
 
 **Auto-updated group memory and injection**
 
-The host listens to `session/event` and, after every finished turn (`turn/end`) in a group conversation, regenerates the group summary from the group sessions (each session's opening request plus its latest reply) and persists it to `state.json`. `agent/pre-step` then adds the current summary to the first model step of a group conversation as a source-attributed context message (`[project-workbench-memory group=… revision=…]`). The same revision is never injected twice; an updated summary is carried in on the next request.
+The host listens to `session/event` and, after every finished turn (`turn/end`) in a group conversation, regenerates the group summary from the group sessions (each session's opening request plus its latest reply) and persists it to `state.json`. `agent/pre-step` then adds the current summary as a source-attributed context message (`[project-workbench-memory group=… revision=…]`) only to the **first conversation** (first turn) of each group session; later turns are not re-injected. Notes stay local and never enter any model request.
 
 **Conversation behavior**
 

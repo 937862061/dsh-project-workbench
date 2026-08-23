@@ -14,6 +14,7 @@ window.__ModuleLoader__.load({
       verify: { className: 'verify' },
       complete: { className: 'complete' },
     }
+    const LAYERS = ['summary', 'notes']
     const COPY = {
       zh: {
         workbench: '项目工作台', workbenchNav: '项目工作台', chooseProject: '选择项目', noWorkspace: '尚未创建工作区',
@@ -33,7 +34,7 @@ window.__ModuleLoader__.load({
         createConversationFailed: '未能创建组内对话，请检查原生工作区后重试。',
         archiveFailed: (done, failed) => `已归档 ${done} 个对话；${failed} 个对话未能归档。需求组保持未归档，可再次尝试。`,
         archivedGroup: (name, count) => `已归档“${name}”及其 ${count} 个对话。`, renamedGroup: name => `已将需求组改名为“${name}”。`,
-        summary: '摘要', memoryHintSummary: '每次对话结束后，系统会根据组内会话内容自动更新摘要；你也可以手动修改。', memoryPlaceholder: '记录当前需求的关键信息…',
+        summary: '摘要', notes: '备注', memoryHintSummary: '摘要自动更新，并在组内每个会话的第一次对话时带入背景。', memoryHintNotes: '手动记录需要长期保留的信息；不会自动带入对话。', memoryPlaceholder: '记录当前需求的关键信息…',
         copyLayer: '复制', copied: '已复制', backToWorkbench: '返回工作台', justNow: '刚刚', minutesAgo: count => `${count}分钟`, hoursAgo: count => `${count}小时`, daysAgo: count => `${count}天`, monthsAgo: count => `${count}个月`, yearsAgo: count => `${count}年`,
         removeFromGroup: '移出需求组', removedFromGroup: name => `已将“${name}”移出需求组，可添加到其他需求组。`,
       },
@@ -55,7 +56,7 @@ window.__ModuleLoader__.load({
         createConversationFailed: 'Could not create a group conversation. Check the native workspace and try again.',
         archiveFailed: (done, failed) => `Archived ${done} conversation${done === 1 ? '' : 's'}; ${failed} could not be archived. The requirement group remains available to retry.`,
         archivedGroup: (name, count) => `Archived “${name}” and its ${count} conversation${count === 1 ? '' : 's'}.`, renamedGroup: name => `Renamed the requirement group to “${name}”.`,
-        summary: 'Summary', memoryHintSummary: 'After each conversation the summary is refreshed automatically from the group sessions; you may also edit it manually.', memoryPlaceholder: 'Record the important details for this requirement…',
+        summary: 'Summary', notes: 'Notes', memoryHintSummary: 'The summary refreshes automatically and is carried into the first conversation of each group session.', memoryHintNotes: 'Manually maintained information that is never carried into conversations.', memoryPlaceholder: 'Record the important details for this requirement…',
         copyLayer: 'Copy', copied: 'Copied', backToWorkbench: 'Back to workbench', justNow: 'now', minutesAgo: count => `${count}min`, hoursAgo: count => `${count}h`, daysAgo: count => `${count}d`, monthsAgo: count => `${count}mo`, yearsAgo: count => `${count}y`,
         removeFromGroup: 'Remove from group', removedFromGroup: name => `Removed “${name}” from the group; it can be added to another group.`,
       },
@@ -118,6 +119,7 @@ window.__ModuleLoader__.load({
               sessionIds: Array.isArray(group.sessionIds) ? group.sessionIds.filter(id => typeof id === 'string') : [],
               memory: {
                 summary: typeof group.memory?.summary === 'string' ? group.memory.summary : '',
+                notes: typeof group.memory?.notes === 'string' ? group.memory.notes : '',
               },
             })),
         }
@@ -293,6 +295,7 @@ window.__ModuleLoader__.load({
       const [groupId, setGroupId] = useState(undefined)
       const [statusFilter, setStatusFilter] = useState(undefined)
       const [memoryOpen, setMemoryOpen] = useState(false)
+      const [memoryLayer, setMemoryLayer] = useState('summary')
       const [archivingGroupId, setArchivingGroupId] = useState(undefined)
       const [editingGroupId, setEditingGroupId] = useState(undefined)
       const [creatingGroup, setCreatingGroup] = useState(false)
@@ -433,7 +436,7 @@ window.__ModuleLoader__.load({
         if (!name) return
         const current = dataRef.current
         const project = projectOf(current, workspaceId)
-        const group = { id: makeId('group'), name, status: 'active', archivedAt: null, sessionIds: [], memory: { summary: '' } }
+        const group = { id: makeId('group'), name, status: 'active', archivedAt: null, sessionIds: [], memory: { summary: '', notes: '' } }
         update(writeProject(current, workspaceId, { groups: [...project.groups, group] }))
         setGroupId(group.id)
         setStatusFilter(undefined)
@@ -783,7 +786,7 @@ window.__ModuleLoader__.load({
           !session.blank ? h('span', { className: 'pw-sessionTime' }, timeLabel(session.updatedAt, copy)) : null),
           sessionRowActions(session)))
 
-      const memory = selectedGroup === undefined ? { summary: '' } : selectedGroup.memory
+      const memory = selectedGroup === undefined ? { summary: '', notes: '' } : selectedGroup.memory
       return h('aside', { ref: panelRef, className: 'pw-panel', style: panelStyle, 'aria-label': copy.workbench },
         h('header', { className: 'pw-header' },
           h('div', { className: 'pw-titleBlock' }, h('span', { className: 'pw-title' }, copy.workbench)),
@@ -834,7 +837,7 @@ window.__ModuleLoader__.load({
           onClick: () => { void createSession() },
         }, creatingSession ? copy.creatingConversation : copy.createConversation)),
         memoryOpen ? h(MemoryPane, {
-          memory, onClose: () => setMemoryOpen(false), onChange: updateMemory, copy,
+          memory, layer: memoryLayer, setLayer: setMemoryLayer, onClose: () => setMemoryOpen(false), onChange: updateMemory, copy,
         }) : null)
     }
 
@@ -855,12 +858,13 @@ window.__ModuleLoader__.load({
       }, h(Icon, { name: 'folder', size: wide ? 16 : 18 }), h('span', { className: 'pw-sidebarActionLabel' }, copy.workbenchNav))
     }
 
-    function MemoryPane({ memory, onClose, onChange, copy }) {
+    function MemoryPane({ memory, layer, setLayer, onClose, onChange, copy }) {
       const [copied, setCopied] = useState(false)
-      const value = memory.summary ?? ''
-      const copySummary = async () => {
+      const value = memory[layer] ?? ''
+      const copyLayer = async () => {
+        const label = copy[layer] ?? copy.groupMemory
         try {
-          await navigator.clipboard.writeText(`${copy.groupMemory} / ${copy.summary}\n${value}`)
+          await navigator.clipboard.writeText(`${copy.groupMemory} / ${label}\n${value}`)
           setCopied(true)
           window.setTimeout(() => setCopied(false), 1600)
         } catch {
@@ -869,10 +873,14 @@ window.__ModuleLoader__.load({
       }
       return h('section', { className: 'pw-memory', 'aria-label': copy.groupMemory },
         h('header', { className: 'pw-memoryHeader' }, h('button', { type: 'button', className: 'pw-back', onClick: onClose, 'aria-label': copy.backToWorkbench }, h(Icon, { name: 'chevronLeft', size: 18 })), h('span', { className: 'pw-memoryTitle' }, copy.groupMemory)),
+        h('div', { className: 'pw-tabs', role: 'tablist' }, ...LAYERS.map(key => h('button', {
+          key, type: 'button', role: 'tab', className: 'pw-tab', 'data-active': layer === key,
+          'aria-selected': layer === key, onClick: () => setLayer(key),
+        }, copy[key]))),
         h('div', { className: 'pw-memoryBody' },
-          h('p', { className: 'pw-memoryHint' }, copy.memoryHintSummary),
-          h('textarea', { className: 'pw-textarea', value, placeholder: copy.memoryPlaceholder, onChange: event => onChange('summary', event.target.value) }),
-          h('button', { type: 'button', className: 'pw-copy', onClick: () => { void copySummary() } }, copied ? copy.copied : copy.copyLayer))
+          h('p', { className: 'pw-memoryHint' }, layer === 'summary' ? copy.memoryHintSummary : copy.memoryHintNotes),
+          h('textarea', { className: 'pw-textarea', value, placeholder: copy.memoryPlaceholder, onChange: event => onChange(layer, event.target.value) }),
+          h('button', { type: 'button', className: 'pw-copy', onClick: () => { void copyLayer() } }, copied ? copy.copied : copy.copyLayer))
       )
     }
 
