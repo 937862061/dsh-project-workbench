@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { deriveGroupSummary, firstUserMessageSummary, memoryMessageForSession, normalizeState } from '../index.js'
+import { deriveGroupSummary, firstUserMessageSummary, memoryMessageForSession, normalizeState, supplementGroupSummary } from '../index.js'
 
 const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
@@ -313,9 +313,47 @@ test('auto-updates the group summary from every session: opening request plus la
 test('regenerates group memory after each turn and persists it without touching manual notes', () => {
   assert.match(host, /ctx\.on\('session\/event', \(session, event\) =>/)
   assert.match(host, /event\?\.type !== 'turn\/end'/)
-  assert.match(host, /deriveGroupSummary\(/)
+  assert.match(host, /supplementGroupSummary\(/)
   assert.match(host, /\{ \.\.\.group\.memory, summary: next \}/)
   assert.match(host, /writeState\(filePath, state\)/)
+})
+
+test('supplements the existing summary on top of its content instead of overwriting it', () => {
+  const sessionA = [
+    { type: 'user/message', data: { content: [{ type: 'text', text: '登录模块重构的需求背景。' }] } },
+    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '已梳理现状。' }] } } },
+    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '已完成登录改造并通过测试。' }] } } },
+  ]
+  const sessionB = [
+    { type: 'user/message', data: { content: [{ type: 'text', text: '补充接口文档。' }] } },
+    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '接口文档已补充。' }] } } },
+  ]
+  // Build the digest once (empty base), then supplement it with a newer turn.
+  const first = deriveGroupSummary([sessionA])
+  assert.match(first, /需求：登录模块重构的需求背景。/)
+  assert.match(first, /进展：已完成登录改造并通过测试。/)
+  // Session B joins later: its 需求/进展 block is appended (补充).
+  const updated = supplementGroupSummary(first, [sessionB])
+  assert.match(updated, /需求：登录模块重构的需求背景。/)
+  assert.match(updated, /进展：已完成登录改造并通过测试。/)
+  assert.match(updated, /需求：补充接口文档。/)
+  assert.match(updated, /进展：接口文档已补充。/)
+  // A newer turn for session A refreshes its 进展 line IN PLACE (修改),
+  // while the rest of the digest stays untouched.
+  const sessionAnew = [
+    { type: 'user/message', data: { content: [{ type: 'text', text: '登录模块重构的需求背景。' }] } },
+    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '性能测试通过。' }] } } },
+  ]
+  const refreshed = supplementGroupSummary(updated, [sessionAnew])
+  assert.match(refreshed, /需求：登录模块重构的需求背景。/)
+  assert.match(refreshed, /进展：性能测试通过。/)
+  assert.doesNotMatch(refreshed, /进展：已完成登录改造并通过测试。/)
+  assert.match(refreshed, /进展：接口文档已补充。/)
+  // No new information means the summary is returned unchanged (dedupe).
+  assert.equal(supplementGroupSummary(refreshed, [sessionAnew]), refreshed)
+  // Empty base and no sessions stay empty.
+  assert.equal(supplementGroupSummary('', [[]]), '')
+  assert.equal(supplementGroupSummary('', [null, 'x']), '')
 })
 
 test('carries the group summary only into a session first conversation', () => {

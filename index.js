@@ -145,26 +145,63 @@ function lastAssistantMessageText(events, maxChars = GROUP_SUMMARY_EXCERPT_CHARS
 }
 
 /**
- * Compose the auto-maintained group summary from the group's session
- * transcripts: every session's opening request (需求) and its latest assistant
- * reply (进展). Rule-based, so it never invents content; capped to keep the
- * injected context compact.
+ * Update an existing group summary ON THE BASIS of its current content. The
+ * digest stays a compact structured summary the model can read efficiently:
+ * one `需求：` line per session (its opening request) with the session's
+ * `进展：` line refreshed in place to the latest reply. New sessions append
+ * their block; the original lines are preserved and refined — never rebuilt
+ * from scratch, never simply overwritten.
+ * @param previous - the current summary text ('' for a brand-new group).
+ * @param sessionEventLists - the events array of each group session.
+ * @param maxChars - hard cap; the oldest 进展 lines are dropped first to stay within it.
+ * @returns the updated structured summary.
+ */
+export function supplementGroupSummary(previous, sessionEventLists, maxChars = GROUP_SUMMARY_MAX_CHARS) {
+  const lines = typeof previous === 'string' && previous.trim() ? previous.trim().split('\n') : []
+  for (const events of sessionEventLists) {
+    if (!Array.isArray(events)) continue
+    const requirement = firstUserMessageSummary({ events }, GROUP_SUMMARY_EXCERPT_CHARS)
+    if (!requirement) continue
+    const reqLine = `需求：${requirement}`
+    const progress = lastAssistantMessageText(events) || '（尚无回复）'
+    const progLine = `进展：${progress}`
+    const reqIndex = lines.findIndex(line => line === reqLine)
+    if (reqIndex >= 0) {
+      // The session is already in the digest: refresh its 进展 line in place
+      // (the first 进展 line inside its block), so the digest evolves instead
+      // of growing unbounded or being overwritten.
+      const blockEnd = lines.findIndex((line, index) => index > reqIndex && line.startsWith('需求：'))
+      const block = blockEnd < 0 ? lines.slice(reqIndex + 1) : lines.slice(reqIndex + 1, blockEnd)
+      const progOffset = block.findIndex(line => line.startsWith('进展：'))
+      if (progOffset >= 0) lines[reqIndex + 1 + progOffset] = progLine
+      else lines.splice(reqIndex + 1, 0, progLine)
+    } else {
+      // A session that just joined the group: append its 需求/进展 block.
+      lines.push(reqLine, progLine)
+    }
+  }
+  // Stay within the cap: drop the oldest 进展 lines first, keeping every
+  // 需求 line and the newest progress.
+  let text = lines.join('\n')
+  while (text.length > maxChars) {
+    const drop = lines.findIndex(line => line.startsWith('进展：'))
+    if (drop < 0) break
+    lines.splice(drop, 1)
+    text = lines.join('\n')
+  }
+  if (!text) return ''
+  return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`
+}
+
+/**
+ * Initial composition for a brand-new group: same as supplementing from an
+ * empty base (per-session opening request plus latest reply).
  * @param sessionEventLists - the events array of each group session.
  * @param maxChars - hard cap for the composed text.
  * @returns the composed summary, or '' when no session has an opening request.
  */
 export function deriveGroupSummary(sessionEventLists, maxChars = GROUP_SUMMARY_MAX_CHARS) {
-  const lines = []
-  for (const events of sessionEventLists) {
-    if (!Array.isArray(events)) continue
-    const requirement = firstUserMessageSummary({ events }, GROUP_SUMMARY_EXCERPT_CHARS)
-    if (!requirement) continue
-    lines.push(`需求：${requirement}`)
-    lines.push(`进展：${lastAssistantMessageText(events) || '（尚无回复）'}`)
-  }
-  if (lines.length === 0) return ''
-  const text = lines.join('\n')
-  return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`
+  return supplementGroupSummary('', sessionEventLists, maxChars)
 }
 
 function createContextMessage(text) {
@@ -327,10 +364,11 @@ export function apply(ctx) {
   })
 
   // Auto-maintained group memory: after every turn in a group session,
-  // regenerate the group summary from the group's real conversation content
-  // (opening requests plus latest replies) and persist it, so new group
-  // sessions start from the freshest background. Best-effort: a failure must
-  // never break the session loop.
+  // refresh the group summary ON TOP of its current content — each session's
+  // 进展 line is updated in place and newly joined sessions append their
+  // block, so the digest evolves instead of being rebuilt from scratch. It is
+  // persisted, and new group sessions start from the freshest background.
+  // Best-effort: a failure must never break the session loop.
   ctx.on('session/event', (session, event) => {
     try {
       if (event?.type !== 'turn/end') return
@@ -345,7 +383,10 @@ export function apply(ctx) {
       for (const project of Object.values(state.projects)) {
         for (const group of project.groups) {
           if (group.archivedAt !== null || !group.sessionIds.includes(session.id)) continue
-          const next = deriveGroupSummary(group.sessionIds.map(id => eventsOf(id)).filter(Boolean))
+          const next = supplementGroupSummary(
+            group.memory.summary,
+            group.sessionIds.map(id => eventsOf(id)).filter(Boolean),
+          )
           if (next === group.memory.summary) continue
           group.memory = { ...group.memory, summary: next }
           changed = true

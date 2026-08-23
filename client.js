@@ -471,7 +471,9 @@ window.__ModuleLoader__.load({
       // Best-effort memory seeding: when a group has no summary yet, derive an
       // initial one from the first user message of the conversation being
       // attached, so a freshly built group has real content to carry into the
-      // next request. Never overwrites a summary the user already wrote.
+      // next request. Never overwrites a summary the user already wrote. The
+      // seed uses the same structured 需求： line the host maintains, so later
+      // auto-updates refresh it instead of duplicating it.
       const seedMemoryFromSession = async (group, sessionId) => {
         if (group === undefined || group.memory.summary.trim()) return
         try {
@@ -483,9 +485,10 @@ window.__ModuleLoader__.load({
           const body = await response.json()
           const summary = typeof body?.summary === 'string' ? body.summary.trim() : ''
           if (!summary) return
+          const seeded = `需求：${summary}`
           updateGroup(group.id, current => current.memory.summary.trim()
             ? current
-            : { ...current, memory: { ...current.memory, summary } })
+            : { ...current, memory: { ...current.memory, summary: seeded } })
         } catch {
           // Seeding is best-effort; the group stays usable with empty memory.
         }

@@ -80,7 +80,7 @@ State is shaped as `projects[workspaceId].groups[]`; each requirement group carr
 
 **Auto-updated group memory and injection**
 
-The host listens to `session/event` and, after every finished turn (`turn/end`) in a group conversation, regenerates the group summary from the group sessions (each session's opening request plus its latest reply) and persists it to `state.json`. `agent/pre-step` then adds the current summary as a source-attributed context message (`[project-workbench-memory group=… revision=…]`) only to the **first conversation** (first turn) of each group session; later turns are not re-injected. Notes stay local and never enter any model request.
+The host listens to `session/event` and, after every finished turn (`turn/end`) in a group conversation, updates the group summary ON TOP of its current content and persists it to `state.json`. The digest keeps a structured `需求：… / 进展：…` shape (one requirement line plus one latest-progress line per session, compact and easy for the model to read): an existing session's progress line is **refreshed in place** to its latest reply, a newly joined session **appends** its requirement/progress block, and when the length cap is hit the oldest progress lines are dropped — it is refined and supplemented, never rebuilt from scratch. `agent/pre-step` then adds the current summary as a source-attributed context message (`[project-workbench-memory group=… revision=…]`) only to the **first conversation** (first turn) of each group session; later turns are not re-injected. Notes stay local and never enter any model request.
 
 **Conversation behavior**
 
